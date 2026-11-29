@@ -10,7 +10,7 @@ html[data-launch-intro] .launch-intro[hidden] {
   background: #f5f9ff;
   color: #10213e;
   /* CSS also fails open if JavaScript is interrupted after startup. */
-  animation: presence-intro-exit 1s ease both;
+  animation: presence-intro-exit 4s ease both;
 }
 :root[data-theme="dark"][data-launch-intro] .launch-intro { background: #0b1628; color: #eef4ff; }
 .launch-intro::before {
@@ -18,7 +18,7 @@ html[data-launch-intro] .launch-intro[hidden] {
   position: absolute;
   inset: 0;
   background: radial-gradient(ellipse at 50% 43%, rgba(37, 132, 255, .25), transparent 65%);
-  animation: presence-intro-atmosphere .8s ease-out both;
+  animation: presence-intro-atmosphere 3s ease-out both;
 }
 .launch-intro__brand {
   position: relative;
@@ -43,7 +43,7 @@ html[data-launch-intro] .launch-intro[hidden] {
   border: 1px solid rgba(55, 139, 255, .24);
   border-radius: 50%;
   background: radial-gradient(circle, rgba(59, 130, 246, .06) 36%, rgba(55, 139, 255, .16) 72%, transparent 73%);
-  animation: presence-intro-ring .55s calc(var(--ring) * .05s) cubic-bezier(.16, .7, .3, 1) both;
+  animation: presence-intro-ring 2s calc(var(--ring) * .2s) cubic-bezier(.16, .7, .3, 1) both;
 }
 .launch-intro__logo {
   position: relative;
@@ -51,7 +51,7 @@ html[data-launch-intro] .launch-intro[hidden] {
   height: auto;
   aspect-ratio: 1;
   object-fit: contain;
-  animation: presence-intro-logo .45s .03s cubic-bezier(.22, 1, .36, 1) both;
+  animation: presence-intro-logo 1.7s .2s cubic-bezier(.22, 1, .36, 1) both;
 }
 .launch-intro__name {
   display: inline-flex;
@@ -66,7 +66,7 @@ html[data-launch-intro] .launch-intro[hidden] {
   --letter-y: 24px;
   --letter-turn: 14deg;
   display: inline-block;
-  animation: presence-intro-letter .22s calc(.28s + var(--letter) * .035s) cubic-bezier(.22, 1, .36, 1) both;
+  animation: presence-intro-letter .9s calc(1.25s + var(--letter) * .1s) cubic-bezier(.22, 1, .36, 1) both;
 }
 .launch-intro__letter:nth-child(even) { --letter-x: -10px; --letter-y: -18px; --letter-turn: -12deg; }
 @keyframes presence-intro-logo {

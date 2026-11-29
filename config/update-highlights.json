@@ -1,4 +1,9 @@
 {
+  "1.8.38": [
+    "Lighter login loading with the smooth four-second logo animation.",
+    "Fine assignment loads only the selected student’s attendance.",
+    "Event removal and cleanup check record counts on demand."
+  ],
   "1.8.37": [
     "Unchanged profile saves no longer write to the database.",
     "Fine verification checks only the selected event.",
