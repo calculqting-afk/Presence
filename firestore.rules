@@ -1144,6 +1144,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Recognition templates are served only through the authorized backend.
+    match /faceTemplates/{studentUid} {
+      allow read, create, update: if false;
+      allow delete: if canManageStudents();
+    }
+    match /faceEnrollmentReviews/{reviewId} {
+      allow read: if canManageStudents();
+      allow write: if false;
+    }
     match /faceRegistrations/{studentUid} {
       allow read: if isAdmin() || (isStudent() && request.auth.uid == studentUid);
       // A successful server-side photo upload owns the acknowledgement.

@@ -8,6 +8,7 @@ export async function consumeApiBudget(sql, uid, path, now = Date.now()) {
   if (path === '/v1/presence/heartbeat') return; // Already D1-only and write-coalesced.
   if (!sql) throw new SafeError(503, 'Request protection is unavailable. Please retry later.');
   const [group, minute, hour] = path.startsWith('/v1/session/') ? ['session', 20, 120]
+    : path === '/v1/face-enrollment' ? ['face-enrollment', 20, 120]
     : path === '/v1/directory/sync' ? ['directory-sync', 10, 60]
       : path === '/v1/student/attendance-location' ? ['location', 20, 120]
         : path === '/v1/student/attendance-qr' ? ['student-qr', 10, 60]

@@ -13,6 +13,7 @@ export class StudentActionsPresenter {
       profile
         ? button('editStudents', 'data-edit-student', 'Edit information', 'primary-button')
         : button('viewStudents', 'data-view-student', 'Profile', standard),
+      hasFaceRegistration && profile ? button('resetFace','data-review-face','Review face recognition',standard) : '',
       hasFaceRegistration ? button('resetFace', 'data-reset-face', profile ? 'Reset face registration' : 'Reset face', profile ? standard : 'small-button danger') : '',
       button('changePasswords', 'data-password-student', 'Reset password', standard),
       button('correctStudentId','data-correct-student-id','Correct ID',standard),

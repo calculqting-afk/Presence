@@ -1,3 +1,4 @@
+import { FaceEnrollmentController } from '../controllers/accounts/FaceEnrollmentController.js';
 import { profileFormState, sameProfileForm } from '../core/students/ProfileFormState.js';
 import { DuringAttendancePolicy, duringStatusMarkup } from '../core/attendance/DuringAttendancePolicy.js';
 import { PasswordRecoveryController } from '../controllers/accounts/PasswordRecoveryController.js';
@@ -362,10 +363,17 @@ export class StudentDashboard {
     dashboard.faceGuidanceMessage = dashboard.document.querySelector("#faceGuidanceMessage");
     dashboard.faceConsentLabel = dashboard.document.querySelector("#faceConsentLabel");
     dashboard.faceRegistrationConsent = dashboard.document.querySelector("#faceRegistrationConsent");
+    dashboard.faceEnrollment = new FaceEnrollmentController({document:dashboard.document,window:dashboard.window,
+      getUser:()=>auth.currentUser || currentUser,
+      upload:image=>uploadFacePhotoToDrive(image,dashboard.studentProfile),wait:waitForFaceRegistration,notify:showDashboardToast});
+    dashboard.scope.addCleanup(()=>dashboard.faceEnrollment.dispose());
+    dashboard.captureFaceButton.hidden=true;
+    dashboard.faceConsentLabel.hidden=true;
+    dashboard.scope.listen(dashboard.document.querySelector('#prepareExistingFace'),'click',()=>void dashboard.faceEnrollment.open({existing:true}));
     dashboard.faceGuidanceTimers = [];
     dashboard.facePhotoCaptured = false;
     dashboard.faceAlreadyRegistered = false;
-    dashboard.scope.listen(dashboard.startCameraButton, "click", dashboard.handleStartCameraButtonClick);
+    dashboard.scope.listen(dashboard.startCameraButton, "click", () => void dashboard.faceEnrollment.open());
     dashboard.scope.listen(dashboard.faceRegistrationConsent, "change", dashboard.updateFaceCaptureAvailability);
     dashboard.scope.listen(dashboard.retakeFaceButton, "click", dashboard.retakeFacePhoto);
     dashboard.scope.listen(dashboard.captureFaceButton, "click", dashboard.handleCaptureFaceButtonClick);
@@ -411,6 +419,8 @@ export class StudentDashboard {
       dashboard.renderProfile();
     });
     dashboard.listen('face', ["face", "profile", "events"], doc(db, "faceRegistrations", currentUser.uid), snapshot => {
+      const existingButton=dashboard.document.querySelector('#prepareExistingFace');
+      if (existingButton) existingButton.hidden=!snapshot.data()?.registered;
       if (snapshot.data()?.registered) {
         dashboard.document.querySelector("#faceStatus").textContent = "Registered";
         dashboard.document.querySelector("#faceStatus").className = "badge green";
@@ -442,6 +452,7 @@ export class StudentDashboard {
   applyProfile(profile) {
     if (!this.scope.initialized || !profile || !Object.keys(profile).length) return;
     this.studentProfile = CoursePolicy.profile(profile);
+    if (requiresPasswordChange(this.studentProfile)) this.faceEnrollment?.close();
     if (requiresPasswordChange(this.studentProfile)) void stopAttendancePush(auth.currentUser).catch(()=>{});
     // Keep only the readable profile listener while the reset lock is active.
     if (this.subscriptions?.view != null) this.subscriptions.setView(this.subscriptions.view);
@@ -480,6 +491,7 @@ export class StudentDashboard {
   changeSubscriptions(event) {
     const dashboard = this;
     dashboard.view = event.detail.viewName;
+    if (dashboard.view !== 'face') dashboard.faceEnrollment?.close();
     if (dashboard.view !== 'history') dashboard.historyRemovalConfirmation?.finish(false);
     dashboard.subscriptions.setView(dashboard.view);
     dashboard.refreshEventSource();
@@ -919,7 +931,7 @@ export class StudentDashboard {
     dashboard.cameraPlaceholder.hidden = false;
     dashboard.faceRegistrationGuide.hidden = true;
     dashboard.faceGuidancePanel.hidden = true;
-    dashboard.faceConsentLabel.hidden = false;
+    dashboard.faceConsentLabel.hidden = true;
     dashboard.faceRegistrationConsent.checked = false;
     dashboard.retakeFaceButton.hidden = true;
     dashboard.startCameraButton.disabled = false;

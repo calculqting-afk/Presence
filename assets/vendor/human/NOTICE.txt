@@ -1,0 +1,19 @@
+Human.js 3.3.6 (academic prototype)
+Library: https://github.com/vladmandic/human
+Library license: MIT; see LICENSE in this directory.
+The browser distribution includes TensorFlow.js; retain its embedded notices.
+
+Selected model weights and JSON definitions are copied unchanged from
+@vladmandic/human@3.3.6. Model licenses are inherited from their original
+sources, not automatically relicensed under the library MIT license:
+https://github.com/vladmandic/human/wiki/Models
+
+blazeface: MediaPipe BlazeFace
+facemesh: MediaPipe FaceMesh
+faceres: https://github.com/HSE-asavchenko/HSE_FaceRec_tf
+antispoof: Real-or-Fake model credited by the upstream Human Models page
+liveness: https://github.com/leokwu/livenessnet
+
+This integration is intended for personal/academic evaluation. Recheck the
+original model terms before redistribution outside that scope or commercial use.
+Do not interpret liveness scores as certified proof of identity or spoof resistance.

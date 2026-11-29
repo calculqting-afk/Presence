@@ -1,3 +1,4 @@
+import { FaceEnrollmentService } from './face-enrollment.js';
 import { DeviceSessionService, requireActiveDevice } from './device-session.js';
 import { FirebaseGateway, SafeError, verifyToken } from './firebase.js';
 import { ResetService } from './service.js';
@@ -21,6 +22,7 @@ export function handler({ verify = verifyToken, gateway = secret => new Firebase
       if (origin && !allowed) throw new SafeError(403, 'Origin not allowed.');
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
       if (url.pathname === '/health' && request.method === 'GET') return response({ service: 'presence-admin-api', superAdminAuthority: 'custom-claim', enabled: env.RESET_ENABLED === 'true', configured: Boolean(env.FIREBASE_SERVICE_ACCOUNT),idCorrectionEnabled:env.ID_CORRECTION_ENABLED==='true',attendanceQrConfigured:typeof env.ID_PREVIEW_SECRET === 'string' && env.ID_PREVIEW_SECRET.length >= 32,deviceSessions:true,locationProofs:true,faceConfirmationConfigured:Boolean(env.FACE_REGISTRATION_SECRET),temporaryPasswordMinutes:30 });
+      const enrollmentRoute = url.pathname === '/v1/face-enrollment';
       const sessionRoute = ['/v1/session/status', '/v1/session/acquire', '/v1/session/release'].includes(url.pathname);
       const duringRoute = ['/v1/admin/during-attendance', '/v1/student/during-attendance'].includes(url.pathname);
       const presenceRoute = ['/v1/presence/heartbeat', '/v1/admin/presence'].includes(url.pathname);
@@ -29,16 +31,16 @@ export function handler({ verify = verifyToken, gateway = secret => new Firebase
       const qrRoute = ['/v1/student/attendance-qr', '/v1/admin/attendance-qr/preview', '/v1/admin/attendance-qr/confirm'].includes(url.pathname);
       const idRoute=['/v1/admin/student-id/status','/v1/admin/student-id/preview','/v1/admin/student-id/confirm'].includes(url.pathname);
       const locationRoute = url.pathname === '/v1/student/attendance-location', faceRoute = url.pathname === '/v1/internal/face-registration';
-      if ((!duringRoute && !qrRoute && !featureRoute && !directoryRoute && !presenceRoute && !sessionRoute && !idRoute && !locationRoute && !faceRoute && !['/v1/admin/password-reset', '/v1/student/password-change', '/v1/student/first-login-password'].includes(url.pathname)) || url.search) throw new SafeError(404, 'Not found.');
+      if ((!enrollmentRoute && !duringRoute && !qrRoute && !featureRoute && !directoryRoute && !presenceRoute && !sessionRoute && !idRoute && !locationRoute && !faceRoute && !['/v1/admin/password-reset', '/v1/student/password-change', '/v1/student/first-login-password'].includes(url.pathname)) || url.search) throw new SafeError(404, 'Not found.');
       if (request.method !== 'POST') throw new SafeError(405, 'POST required.');
-      if (!duringRoute && !qrRoute && !featureRoute && !directoryRoute && !presenceRoute && !sessionRoute && !locationRoute && !faceRoute && (idRoute?env.ID_CORRECTION_ENABLED!=='true':env.RESET_ENABLED !== 'true')) throw new SafeError(503, idRoute?'Student ID correction is awaiting backend permission setup.':'Password reset service is not enabled yet.');
+      if (!enrollmentRoute && !duringRoute && !qrRoute && !featureRoute && !directoryRoute && !presenceRoute && !sessionRoute && !locationRoute && !faceRoute && (idRoute?env.ID_CORRECTION_ENABLED!=='true':env.RESET_ENABLED !== 'true')) throw new SafeError(503, idRoute?'Student ID correction is awaiting backend permission setup.':'Password reset service is not enabled yet.');
       const token = /^Bearer ([^\s]+)$/.exec(request.headers.get('Authorization') || '')?.[1];
       if (!token) throw new SafeError(401, 'Sign in again to continue.');
       if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) throw new SafeError(415, 'JSON required.');
       // Bound the stream rather than trusting Content-Length (which may be absent).
       const reader = request.body?.getReader(); let size = 0, chunks = [];
       if (!reader) throw new SafeError(400, 'JSON required.');
-      while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 4096) { await reader.cancel(); throw new SafeError(413, 'Request too large.'); } chunks.push(value); }
+      while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > (enrollmentRoute ? 32768 : 4096)) { await reader.cancel(); throw new SafeError(413, 'Request too large.'); } chunks.push(value); }
       const data = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
       let body; try { body = JSON.parse(new TextDecoder().decode(data)); } catch { throw new SafeError(400, 'Invalid JSON.'); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new SafeError(400, 'Invalid request.');
@@ -60,6 +62,21 @@ export function handler({ verify = verifyToken, gateway = secret => new Firebase
         return response(result);
       }
       await requireActiveDevice(db, claims);
+      if (enrollmentRoute) {
+        const service = new FaceEnrollmentService(db, { reference: async (uid,fileId) => {
+          const endpoint=env.FACE_PHOTO_SERVICE_URL;
+          if (!endpoint || !/^https:\/\/script.google.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)
+            || !env.FACE_REGISTRATION_SECRET) throw new SafeError(503,'Private face-photo access is awaiting backend setup.');
+          const remote=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'read-reference',studentUid:uid,fileId,idToken:token,faceReadSecret:env.FACE_REGISTRATION_SECRET}),signal:AbortSignal.timeout(20000)});
+          if (!remote.ok) throw new SafeError(503,'Private face-photo access is unavailable.');
+          const result=await remote.json();
+          if (!result.ok || result.fileId!==fileId) throw new SafeError(503,'Private face-photo access is unavailable.');
+          return result.imageDataUrl;
+        }});
+        if (!['read','reference','submit','review'].includes(body.action)) throw new SafeError(400,'Choose a face enrollment action.');
+        return response(await service[body.action==='reference'?'photo':body.action](claims,body));
+      }
       if (duringRoute) {
         const service = new DuringAttendanceService(db);
         return response(url.pathname.startsWith('/v1/admin/') ? await service.configure(claims, body) : await service.confirm(claims, body));

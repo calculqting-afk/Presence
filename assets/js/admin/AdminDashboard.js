@@ -1,3 +1,4 @@
+import { FaceEnrollmentReviewController } from '../controllers/accounts/FaceEnrollmentReviewController.js';
 import { profileFormState, sameProfileForm } from '../core/students/ProfileFormState.js';
 import { AttendanceCorrectionHistoryController, AttendanceCorrectionHistoryRepository } from '../controllers/attendance/AttendanceCorrectionHistoryController.js';
 import { DuringAttendanceController } from '../controllers/attendance/DuringAttendanceController.js';
@@ -2934,6 +2935,13 @@ export class AdminDashboard {
       if (selector) void dashboard.handleStudentTableBodyChange({ target: selector });
       return;
     }
+    const faceReview=clickEvent.target.closest('[data-review-face]');
+    if(faceReview) {
+      if(!dashboard.can('resetFace'))return;
+      dashboard.faceEnrollmentReview ||= new FaceEnrollmentReviewController({document:dashboard.document,getUser:()=>auth.currentUser || currentUser,requireRecent:()=>dashboard.recentLogin.require()});
+      if(!dashboard.faceReviewCleanup){dashboard.scope.addCleanup(()=>dashboard.faceEnrollmentReview?.dispose());dashboard.faceReviewCleanup=true;}
+      void dashboard.faceEnrollmentReview.open(dashboard.students.find(student=>student.uid===faceReview.dataset.reviewFace));return;
+    }
     const close = clickEvent.target.closest("[data-close-student-detail]");
     const edit = clickEvent.target.closest("[data-edit-student]");
     const passwordButton = clickEvent.target.closest("[data-password-student]");
@@ -3175,6 +3183,7 @@ export class AdminDashboard {
   handleWireDirectoryFiltersPresenceViewchange(event) {
     const dashboard = this;
     const viewName = event.detail?.viewName;
+    if (viewName !== 'modify-students') dashboard.faceEnrollmentReview?.close();
     if (viewName === "dashboard") {
       dashboard.renderAdminAttendance();
       dashboard.renderAdminEvents();

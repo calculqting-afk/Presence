@@ -138,6 +138,7 @@ class FaceResetService {
       updateTransforms: [{ fieldPath: "completedAt", setToServerValue: "REQUEST_TIME" }] }];
     if (registration) writes.push({ delete: `${base}/faceRegistrations/${payload.studentUid}`,
       currentDocument: { updateTime: registration.updateTime } });
+    if (registration) writes.push({delete: `${base}/faceTemplates/${payload.studentUid}`});
     // Atomic audit + deletion; a newer registration cannot be deleted by a stale reset.
     const response = UrlFetchApp.fetch(`https://firestore.googleapis.com/v1/${base}:commit`, {
       method: "post", headers: { Authorization: `Bearer ${idToken}` }, contentType: "application/json",
@@ -198,6 +199,20 @@ function doPost(e) {
     if (!payload.idToken) throw new Error("Missing sign-in token.");
     const requester = verifyFirebaseUser_(payload.idToken);
 
+    if (payload.action === 'read-reference') {
+      if (payload.faceReadSecret !== getConfig_('FACE_BACKEND_SECRET')) throw new Error('Private server access required.');
+      if (payload.studentUid !== requester.localId && !canResetFace_(requester, payload.idToken)) throw new Error('Access denied.');
+      if (typeof payload.studentUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(payload.studentUid)) throw new Error('Invalid student.');
+      const registration=getFaceRegistration_(payload.studentUid,payload.idToken);
+      if (!registration || registration.fields?.driveFileId?.stringValue !== payload.fileId) throw new Error('Registered photo changed.');
+      const file=DriveApp.getFileById(payload.fileId);
+      const parents=file.getParents(); let inFolder=false;
+      while(parents.hasNext()) if(parents.next().getId()===getConfig_('FACE_FOLDER_ID')) inFolder=true;
+      if(file.isTrashed() || !inFolder || !file.getDescription().split('\n').includes('Student UID: '+payload.studentUid)) throw new Error('Photo ownership mismatch.');
+      const blob=file.getBlob(),mime=blob.getContentType(),bytes=blob.getBytes();
+      if(!['image/jpeg','image/png'].includes(mime) || bytes.length>1024*1024) throw new Error('Unsupported reference image.');
+      return json_({ok:true,fileId:payload.fileId,imageDataUrl:'data:'+mime+';base64,'+Utilities.base64Encode(bytes)});
+    }
     if (payload.action === "reset") {
       return json_(new FaceResetService().reset(payload, requester, payload.idToken));
     }

@@ -21,6 +21,7 @@
     "FEATURE_READS_ENABLED": "true",
     "ALLOWED_ORIGINS": "http://127.0.0.1:5500,http://localhost:5500,https://localhost,https://presence-a873f.web.app,https://presence-a873f.firebaseapp.com,https://calculqting-afk.github.io",
     "RESET_ENABLED": "true",
-    "ID_CORRECTION_ENABLED": "true"
+    "ID_CORRECTION_ENABLED": "true",
+    "FACE_PHOTO_SERVICE_URL": "https://script.google.com/macros/s/AKfycbzXA8Gi7akcpT3MS87kOKC-7MCpejazTeK0zLtu-pUNugXL4YBeUan5vVLXhqKTHzsQ_Q/exec"
   }
 }

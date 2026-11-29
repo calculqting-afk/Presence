@@ -29,3 +29,7 @@ The main functions of Presence are:
 
 - Android updates: The app checks for new versions and lets users download and install available updates.
 - Frontend modules in `assets/js/controllers/` are grouped by feature (attendance, reports, accounts, admin, dashboard, data, events, fines, location, notifications, students, surveys and UI). Shared policies in `assets/js/core/` are grouped by accounts, attendance, dashboard, security, shared utilities and students.
+
+- Face recognition registration (academic prototype): Face Registration checks one face, camera quality and basic liveness before preparing a UID-linked template. Existing Drive photos can be prepared without replacement. Administrators review templates from Modify Students → Profile → Review face recognition. GPS and QR attendance keep their current behavior; live face attendance is not included.
+- Face enrollment backend activation: deploy the updated Google Apps Script face-upload source, preserving its existing Script Properties, then deploy the Worker with FACE_PHOTO_SERVICE_URL pointing to that script and the same existing FACE_REGISTRATION_SECRET. Deploy the new Firestore Rules and index configuration before activation. These source changes alone do not update the deployed services. Templates are backend-only; administrators approve identity separately.
+- Face models are pinned to Human.js 3.3.6 and load only when requested. Basic liveness and head movement are prototype checks; test actual phones, lighting and spoof attempts before use.
