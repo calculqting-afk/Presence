@@ -510,7 +510,8 @@ async function isolatedModule(relative, shared = {}, globals = {}) {
       collection: (...args) => ({ path: args.join('/') }), doc: (...args) => ({ path: args.join('/'), id: args.length === 1 ? 'audit-1' : args.at(-1) }),
       Timestamp: { fromDate: date => date }, serverTimestamp: () => 'server-time', runTransaction: async () => {},
       query: (...args) => args, where: (...args) => args, orderBy: (...args) => args, limit: size => ({ limit: size }), startAfter: cursor => ({ cursor }),
-      onSnapshot: () => () => {}, getDocsFromServer: async () => ({ docs: [] }), getDocFromServer: async () => ({ exists: () => false }), writeBatch: () => ({ set() {}, delete() {}, commit: async () => {} })
+      getCountFromServer: shared.getCountFromServer || (async () => ({ data: () => ({ count: 0 }) })),
+      onSnapshot: shared.onSnapshot || (() => () => {}), getDocsFromServer: async () => ({ docs: [] }), getDocFromServer: async () => ({ exists: () => false }), writeBatch: () => ({ set() {}, delete() {}, commit: async () => {} })
     });
     return load(path.resolve(path.dirname(referencing.identifier), specifier.split('?')[0]));
   });
@@ -1704,7 +1705,7 @@ for (const role of ['admin', 'student']) test(`the real ${role} bootstrap evalua
   const history = { state: null, replaceState() {}, pushState() {}, go() {} };
   const context = vm.createContext({ ...browser, history, console, URL, setTimeout, clearTimeout, CustomEvent: class { constructor(type, options) { this.type = type; Object.assign(this, options); } }, fetch: async () => ({}) });
   const sdk = { Timestamp: { now: () => new Date(), fromMillis: n => new Date(n), fromDate: n => n }, onAuthStateChanged: (_, next) => { queueMicrotask(() => next({ uid: role, email: role === 'admin' ? 'owner@test.local' : 'student@test.local', getIdTokenResult:async()=>({claims:{superAdmin:role==='admin'}}) })); return () => {}; }, signOut: async () => {}, collection: (_, name) => name, doc: (_, name, uid) => `${name}/${uid}`, query: x => x, where() {}, orderBy() {}, serverTimestamp: () => 'server', onSnapshot: () => () => {}, getDoc: async () => ({ exists: () => true, data: () => ({ role: 'student', active: true }) }), getDocFromServer: async ref => ({ exists: () => String(ref).startsWith('students/'), data: () => String(ref).startsWith('students/') ? {role:'student',active:true} : {} }), getDocs: async () => ({ docs: [] }), getDocsFromServer: async () => ({ docs: [] }), setDoc: async () => {}, writeBatch: () => ({ set() {}, delete() {}, commit: async () => {} }), limit() {}, startAfter() {}, runTransaction() {}, addDoc: async () => ({ id: 'test' }), deleteDoc: async () => {}, deleteField() {}, createUserWithEmailAndPassword() {}, deleteUser() {}, signInWithEmailAndPassword() {}, updatePassword() {}, updateProfile() {} };
-  Object.assign(sdk, { EmailAuthProvider: { credential: () => ({}) }, reauthenticateWithCredential: async () => {} });
+  Object.assign(sdk, { getCountFromServer: async () => ({ data: () => ({ count: 0 }) }), EmailAuthProvider: { credential: () => ({}) }, reauthenticateWithCredential: async () => {} });
   const modules = new Map(); const synthetic = (key, values) => {
     if (!modules.has(key)) modules.set(key, new vm.SyntheticModule(Object.keys(values), function() { for(const [name,value] of Object.entries(values)) this.setExport(name,value); }, { context, identifier: key }));
     return modules.get(key);
@@ -2542,6 +2543,135 @@ function birthdayOnboardingShared(overrides = {}) {
   const names = fs.readFileSync(path.join(root, 'assets/js/dashboard.js'), 'utf8').match(/export \{ ([^}]+) \}/)[1].split(', ');
   return { ...Object.fromEntries(names.map(name => [name, () => ''])), db: {}, currentUser:{uid:'student-1'}, currentUserProfile:{accountId:'12345678',birthday:'2005-01-02'}, ...overrides };
 }
+
+test('fine attendance reads only the selected student, clears stale coverage and avoids duplicate reads on search', async () => {
+  const browser = fakeBrowser(), queries = [], states = [];
+  const shared = birthdayOnboardingShared({ activeView: 'assign-fine',
+    collection: (_, name) => name, where: (...args) => args, query: (...args) => args });
+  const { AdminDashboard } = await isolatedModule('assets/js/admin/AdminDashboard.js', shared, browser);
+  const dashboard = new AdminDashboard(browser);
+  Object.assign(dashboard, { fines: [], students: [{uid:'one'}, {uid:'two'}],
+    fineStudent: browser.document.querySelector('#fineStudent'), fineAttendanceActive: false,
+    attendance: [{ studentUid:'previous' }], attendanceConfirmed:true,
+    attendanceSyncService: { start: ref => queries.push(ref), stop() {} },
+    updateAttendanceSyncStatus: state => states.push(state) });
+  dashboard.fineStudent.value = 'one';
+  dashboard.refreshFineAttendance(); assert.equal(queries.length,0, 'inactive views never start attendance reads');
+  dashboard.fineAttendanceActive = true; dashboard.refreshFineAttendance();
+  assert.deepEqual(JSON.parse(JSON.stringify(queries)), [['attendance', ['studentUid','==','one']]]);
+  assert.equal(dashboard.attendanceConfirmed,false); assert.deepEqual(Array.from(dashboard.attendance),[]);
+  dashboard.refreshFineAttendance(); dashboard.refreshFineAttendance('one'); assert.equal(queries.length,1);
+  dashboard.attendance = [{studentUid:'one'}]; dashboard.attendanceConfirmed = true;
+  dashboard.fineStudent.value = 'two'; dashboard.refreshFineAttendance();
+  assert.equal(queries.length,2); assert.equal(queries[1][1][2],'two');
+  assert.equal(dashboard.attendanceConfirmed,false); assert.equal(dashboard.attendance.length,0);
+  dashboard.refreshFineAttendance('two',true); assert.equal(queries.length,3, 'explicit retry refreshes the same student');
+  dashboard.fineStudent.value = ''; dashboard.refreshFineAttendance();
+  assert.equal(queries.length,3); assert.equal(states.at(-1).state,'idle');
+  dashboard.fines = [{id:'locked',studentUid:'one'}]; browser.document.querySelector('#editingFineId').value='locked';
+  dashboard.refreshFineAttendance(); assert.equal(queries.at(-1)[1][2],'one');
+});
+
+test('switching student attendance ignores old snapshots and errors without cancelling the new verification deadline', async () => {
+  const subscriptions=[],states=[],records=[],timers=new Map(); let timer=0;
+  const {AttendanceSyncService}=await isolatedModule('assets/js/controllers/attendance/AttendanceController.js',{
+    currentUser:{},currentUserRole:'head_admin',formatEventTime:String,
+    onSnapshot:(reference,_options,receive,fail)=>{const entry={reference,receive,fail,stopped:false};subscriptions.push(entry);return()=>{entry.stopped=true;};}
+  });
+  const service=new AttendanceSyncService({reference:'one',onRecords:rows=>records.push(rows),onStatus:state=>states.push(state),
+    schedule:callback=>{timers.set(++timer,callback);return timer;},cancel:id=>timers.delete(id)});
+  service.start(); service.start('two');
+  assert.equal(subscriptions[0].stopped,true); assert.equal(timers.size,1);
+  subscriptions[0].receive({metadata:{fromCache:false},docs:[{id:'old',data:()=>({studentUid:'one'})}]});
+  subscriptions[0].fail(Error('old failure'));
+  assert.equal(records.length,0); assert.equal(states.at(-1).state,'connecting'); assert.equal(timers.size,1);
+  [...timers.values()][0](); assert.equal(states.at(-1).state,'error');
+  subscriptions[1].receive({metadata:{fromCache:false},docs:[{id:'new',data:()=>({studentUid:'two'})}]});
+  assert.equal(records.at(-1)[0].studentUid,'two');assert.equal(states.at(-1).state,'live');
+  service.stop();assert.equal(subscriptions[1].stopped,true);assert.equal(timers.size,0);
+});
+
+test('fine selection survives native dropdown resets when a new scoped query immediately reports connecting', async () => {
+  const browser=fakeBrowser(),queries=[];
+  const shared=birthdayOnboardingShared({activeView:'assign-fine',escapeHtml:String,collection:(_,name)=>name,where:(...args)=>args,query:(...args)=>args});
+  const {AdminDashboard}=await isolatedModule('assets/js/admin/AdminDashboard.js',shared,browser);
+  const dashboard=new AdminDashboard(browser);
+  for(const name of ['fineStudent','fineEvent','fineStudentSearch','fineStudentSearchResults'])dashboard[name]=browser.document.querySelector('#'+name);
+  let html=''; Object.defineProperty(dashboard.fineStudent,'innerHTML',{get:()=>html,set:value=>{html=value;dashboard.fineStudent.value='';}});
+  Object.assign(dashboard,{fines:[],students:[{uid:'one',accountId:'1'}],events:[],attendance:[],fineAttendanceActive:true,
+    fineEligibility:{candidates:()=>[]},scheduleStudentsRender(){},attendanceSyncStatus:browser.document.querySelector('#attendanceSyncStatus'),
+    attendanceSyncService:{stop(){},start:ref=>{queries.push(ref);dashboard.updateAttendanceSyncStatus({state:'connecting'});}}});
+  dashboard.fineStudent.value='one';dashboard.renderFineOptions();
+  assert.equal(queries.length,1);assert.equal(queries[0][1][2],'one');assert.equal(dashboard.fineStudent.value,'one');
+  dashboard.updateAttendanceSyncStatus({state:'error'});
+  assert.equal(browser.document.querySelector('#retryFineAttendance').hidden,false);
+  assert.match(dashboard.fineEvent.innerHTML,/Unable to verify attendance/);
+});
+
+test('admin event/profile navigation no longer starts full attendance listeners and fine listeners stop on exit', async () => {
+  const browser = fakeBrowser(), shared = birthdayOnboardingShared({ activeView:'assign-fine' });
+  const { AdminDashboard } = await isolatedModule('assets/js/admin/AdminDashboard.js',shared,browser);
+  const { ScopedSubscriptions } = await isolatedModule('assets/js/core/shared/ScopedSubscriptions.js');
+  const dashboard = new AdminDashboard(browser), opened = [];
+  Object.assign(dashboard, { can:()=>false, listen(){}, resetStudentForm(){}, resetEventForm(){},
+    refreshFineAttendance: (...args) => opened.push(args), subscriptions: new ScopedSubscriptions() });
+  dashboard.startSubscriptions();
+  let stopped = 0; dashboard.attendanceSyncService.stop = () => stopped++;
+  for (const view of ['modify-events','past-events','profile']) dashboard.subscriptions.setView(view);
+  assert.equal(opened.length,0);
+  dashboard.subscriptions.setView('assign-fine'); assert.equal(opened.length,1); assert.equal(dashboard.fineAttendanceActive,true);
+  dashboard.subscriptions.setView('profile'); assert.equal(stopped,1); assert.equal(dashboard.fineAttendanceActive,false);
+  dashboard.subscriptions.setView('assign-fine'); assert.equal(opened.length,2);
+  dashboard.subscriptions.pause(); assert.equal(stopped,2); assert.equal(dashboard.fineAttendanceActive,false);
+  dashboard.subscriptions.resume(); assert.equal(opened.length,3);
+  dashboard.subscriptions.stop(); assert.equal(stopped,3);
+});
+
+test('cleanup counts aggregate on demand and stale or failed results never enable cleanup', async () => {
+  const browser = fakeBrowser(), reads = [], pending = [];
+  const shared = birthdayOnboardingShared({ collection: (_,name) => name,
+    getCountFromServer: ref => { reads.push(ref); return new Promise((resolve,reject)=>pending.push({resolve,reject})); } });
+  const { AdminDashboard } = await isolatedModule('assets/js/admin/AdminDashboard.js',shared,browser);
+  const dashboard = new AdminDashboard(browser); dashboard.scope.initialize();
+  for (const name of ['dataCleanupModal','clearEventData','clearFineData','dataCleanupConfirm','confirmDataCleanup']) dashboard[name]=browser.document.querySelector('#'+name);
+  dashboard.clearEventData.checked=true; dashboard.dataCleanupConfirm.value='RESET DATA'; dashboard.dataCleanupModal.hidden=false;
+  assert.equal(reads.length,0);
+  const first = dashboard.renderDataCleanupCounts(); assert.equal(dashboard.confirmDataCleanup.disabled,true);
+  assert.deepEqual(reads,['events','attendance','fines']);
+  [2,53,4].forEach((count,index)=>pending[index].resolve({data:()=>({count})})); await first;
+  assert.match(browser.document.querySelector('#dataCleanupCounts').innerHTML,/>53</);
+  assert.equal(dashboard.confirmDataCleanup.disabled,false);
+  const closed = dashboard.renderDataCleanupCounts(); dashboard.closeDataCleanupModal();
+  pending.slice(3).forEach(item=>item.resolve({data:()=>({count:999})})); await closed;
+  assert.equal(dashboard.cleanupCountsReady,false); assert.equal(dashboard.confirmDataCleanup.disabled,true);
+  assert.doesNotMatch(browser.document.querySelector('#dataCleanupCounts').innerHTML,/999/);
+  dashboard.dataCleanupModal.hidden=false;
+  const failed = dashboard.renderDataCleanupCounts(); pending.slice(6).forEach(item=>item.reject(Error('offline'))); await failed;
+  assert.equal(dashboard.cleanupCountsReady,false); assert.equal(dashboard.confirmDataCleanup.disabled,true);
+  assert.match(browser.document.querySelector('#dataCleanupCounts').innerHTML,/Unable to verify/);
+});
+
+test('event removal counts only its event and ignores a closed or replaced confirmation', async () => {
+  const browser=fakeBrowser(), requests=[], pending=[];
+  const shared=birthdayOnboardingShared({collection:(_,name)=>name,where:(...args)=>args,query:(...args)=>args,
+    getCountFromServer:ref=>{requests.push(ref);return new Promise((resolve,reject)=>pending.push({resolve,reject}));}});
+  const {AdminDashboard}=await isolatedModule('assets/js/admin/AdminDashboard.js',shared,browser);
+  const dashboard=new AdminDashboard(browser); dashboard.scope.initialize();
+  Object.assign(dashboard,{can:()=>true,events:[{id:'one',name:'First'},{id:'two',name:'Second'}],attendance:[],pastEventRemovalModal:browser.document.querySelector('#pastEventRemovalModal')});
+  const first=dashboard.openPastEventRemovalModal('one'), second=dashboard.openPastEventRemovalModal('two');
+  assert.equal(dashboard.pastEventCountReady,false); assert.equal(browser.document.querySelector('#confirmPastEventRemoval').disabled,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)),[['attendance',['eventId','==','one']],['attendance',['eventId','==','two']]]);
+  pending[1].resolve({data:()=>({count:7})});await second;
+  pending[0].resolve({data:()=>({count:100})});await first;
+  assert.match(browser.document.querySelector('#pastEventRemovalMessage').textContent,/Second.*7 student/);
+  assert.equal(dashboard.pastEventCountReady,true);
+  const closed=dashboard.openPastEventRemovalModal('one'); dashboard.closePastEventRemovalModal();
+  pending[2].resolve({data:()=>({count:123})});await closed; assert.equal(dashboard.pastEventCountReady,false);
+  const failed=dashboard.openPastEventRemovalModal('one'); pending[3].reject(Error('offline'));await failed;
+  assert.match(browser.document.querySelector('#pastEventRemovalMessage').textContent,/Unable to verify/);
+  assert.equal(browser.document.querySelector('#confirmPastEventRemoval').disabled,true);
+  assert.equal(dashboard.pastEventCountReady,false);
+});
 
 function historyRemovalFixture(browser, confirmation) {
   const button = { dataset:{dismissHistory:'event-1'}, textContent:'Remove from history', disabled:false };

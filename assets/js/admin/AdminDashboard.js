@@ -5,7 +5,7 @@ import { duringStatusMarkup } from '../core/attendance/DuringAttendancePolicy.js
 import { DeviceSessionController } from '../controllers/accounts/DeviceSessionController.js';
 import { D1_PRESENCE_ENABLED, PresenceClient } from '../controllers/data/PresenceClient.js';
 import { D1_DIRECTORY_ENABLED, StudentDirectoryClient } from '../controllers/data/StudentDirectoryClient.js';
-import { startAfter, limit } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
+import { startAfter, limit, getCountFromServer } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
 import { authorizedPresenceSessions } from '../core/accounts/PresenceSession.js';
 import { refreshMascotContext } from '../controllers/ui/PresenceMascotController.js';
 import { AttendanceRevocationController } from '../controllers/attendance/AttendanceRevocationController.js';
@@ -574,6 +574,7 @@ export class AdminDashboard {
     dashboard.scope.listen(dashboard.document.querySelector("#cancelFineEdit"), "click", dashboard.handleCancelFineEditClick);
     dashboard.scope.listen(dashboard.fineStudentSearch, "input", dashboard.renderFineOptions);
     dashboard.scope.listen(dashboard.fineStudent, "change", dashboard.renderFineOptions);
+    dashboard.scope.listen(dashboard.document.querySelector('#retryFineAttendance'), 'click', () => dashboard.refreshFineAttendance(undefined, true));
     dashboard.scope.listen(dashboard.fineStudentSearchResults, "click", dashboard.handleFineStudentSearchResultsClick);
     dashboard.scope.listen(dashboard.fineSearch, "input", dashboard.renderAdminFines);
     dashboard.scope.listen(dashboard.fineStatusFilter, "change", dashboard.renderAdminFines);
@@ -756,9 +757,14 @@ export class AdminDashboard {
       dashboard.refreshDashboardAttendance(true);
       return () => { dashboard.liveAttendanceSyncService.stop(); dashboard.dashboardAttendanceKey = ''; };
     });
-    dashboard.subscriptions.register('attendance', ['modify-events', 'past-events', 'profile', 'assign-fine'], () => {
-      dashboard.attendanceSyncService.start();
-      return () => dashboard.attendanceSyncService.stop();
+    dashboard.subscriptions.register('attendance', ['assign-fine'], () => {
+      dashboard.fineAttendanceActive = true;
+      dashboard.refreshFineAttendance(undefined, true);
+      return () => {
+        dashboard.fineAttendanceActive = false;
+        dashboard.fineAttendanceUid = undefined;
+        dashboard.attendanceSyncService.stop();
+      };
     });
     dashboard.directoryAttendanceSyncService = new AttendanceSyncService({
       reference: collection(db, 'attendance'),
@@ -807,6 +813,21 @@ export class AdminDashboard {
     this.dashboardAttendanceKey = key;
     this.attendance = [];
     this.liveAttendanceSyncService.start(query(collection(db, 'attendance'), where('eventDate', '>=', from), where('eventDate', '<=', to)));
+  }
+  refreshFineAttendance(uid, force = false) {
+    if (!this.fineAttendanceActive || !this.attendanceSyncService) return;
+    const editing = this.fines.find(fine => fine.id === this.document.querySelector('#editingFineId').value);
+    const selected = uid ?? (editing?.studentUid || this.fineStudent.value || '');
+    const studentUid = this.students.some(student => student.uid === selected) ? selected : '';
+    if (!force && this.fineAttendanceUid === studentUid) return;
+    this.fineAttendanceUid = studentUid;
+    this.attendance = [];
+    this.attendanceConfirmed = false;
+    // Complete history for this one student preserves absence/fine decisions.
+    this.attendanceCoverageFrom = '';
+    this.attendanceSyncService.stop();
+    if (studentUid) this.attendanceSyncService.start(query(collection(db, 'attendance'), where('studentUid', '==', studentUid)));
+    else this.updateAttendanceSyncStatus({ state: 'idle' });
   }
   applyActionPermissions() {
     const dashboard = this;
@@ -1166,15 +1187,31 @@ export class AdminDashboard {
   updateDataCleanupState() {
     const dashboard = this;
     const selected = dashboard.clearEventData.checked || dashboard.clearFineData.checked;
-    dashboard.confirmDataCleanup.disabled = !selected || dashboard.dataCleanupConfirm.value.trim() !== "RESET DATA";
+    dashboard.confirmDataCleanup.disabled = !dashboard.cleanupCountsReady || !selected || dashboard.dataCleanupConfirm.value.trim() !== "RESET DATA";
   }
-  renderDataCleanupCounts() {
-    const dashboard = this;
-    dashboard.document.querySelector("#dataCleanupCounts").innerHTML = `<div><strong>${dashboard.events.length}</strong><span>Events</span></div><div><strong>${dashboard.attendance.length}</strong><span>Attendance records</span></div><div><strong>${dashboard.fines.length}</strong><span>Assigned fines</span></div>`;
+  async renderDataCleanupCounts() {
+    const generation = this.cleanupCountGeneration = (this.cleanupCountGeneration || 0) + 1;
+    this.cleanupCountsReady = false;
+    this.updateDataCleanupState();
+    const area = this.document.querySelector('#dataCleanupCounts');
+    area.innerHTML = '<p>Checking record counts…</p>';
+    const current = () => generation === this.cleanupCountGeneration && this.scope.initialized && !this.dataCleanupModal.hidden;
+    try {
+      const totals = await Promise.all(['events', 'attendance', 'fines'].map(name => getCountFromServer(collection(db, name))));
+      if (!current()) return;
+      const labels = ['Events', 'Attendance records', 'Assigned fines'];
+      area.innerHTML = totals.map((snapshot, index) => `<div><strong>${Number(snapshot.data().count)}</strong><span>${labels[index]}</span></div>`).join('');
+      this.cleanupCountsReady = true;
+      this.updateDataCleanupState();
+    } catch {
+      if (current()) area.innerHTML = '<p>Unable to verify counts. Close and reopen to retry.</p>';
+    }
   }
   closeDataCleanupModal() {
     const dashboard = this;
     dashboard.dataCleanupModal.hidden = true;
+    dashboard.cleanupCountGeneration = (dashboard.cleanupCountGeneration || 0) + 1;
+    dashboard.cleanupCountsReady = false;
     dashboard.clearEventData.checked = false;
     dashboard.clearFineData.checked = false;
     dashboard.dataCleanupConfirm.value = "";
@@ -1294,6 +1331,8 @@ export class AdminDashboard {
     const emptyOption = matchingStudents.length ? "" : '<option value="" disabled selected>No students found</option>';
     dashboard.fineStudent.innerHTML = `<option value="" disabled ${selectedStudent ? "" : "selected"}>Select a student</option>${emptyOption}${matchingStudents.map(student => `<option value="${escapeHtml(student.uid)}">${escapeHtml([student.lastName, student.firstName, student.middleName].filter(Boolean).join(", "))} · ${escapeHtml(student.accountId)}</option>`).join("")}`;
     const student = dashboard.students.find(item => item.uid === selectedStudent);
+    dashboard.fineStudent.value = selectedStudent;
+    dashboard.refreshFineAttendance(selectedStudent);
     const candidates = dashboard.fineEligibility.candidates(student, dashboard.events, dashboard.attendance, {
       coverageFrom: dashboard.attendanceCoverageFrom, coverageConfirmed: dashboard.attendanceConfirmed
     });
@@ -1303,8 +1342,10 @@ export class AdminDashboard {
       && !candidates.some(item => item.id === selectedEvent) ? [{ id: selectedEvent, name: editingFine.eventName || 'Previously assigned event', date: editingFine.eventDate }] : [];
     const options = lockedFine ? [{id:lockedFine.eventId,name:lockedFine.eventName || 'Previously assigned event',date:lockedFine.eventDate}] : student ? [...candidates, ...retained] : [];
     const eventPrompt = !student ? 'Select a student first' : options.length ? 'Select a missed event'
-      : !dashboard.attendanceConfirmed ? 'Waiting for attendance verification' : 'No confirmed missed events';
+      : !dashboard.attendanceConfirmed ? dashboard.attendanceVerificationState === 'error' ? 'Unable to verify attendance' : 'Waiting for attendance verification' : 'No confirmed missed events';
     dashboard.fineEvent.innerHTML = `<option value="" disabled selected>${eventPrompt}</option>${options.map(event => `<option value="${escapeHtml(event.id)}">${escapeHtml(event.name)}${event.date ? ` · ${escapeHtml(event.date)}` : ""}</option>`).join("")}`;
+    const retry = dashboard.document.querySelector('#retryFineAttendance');
+    if (retry) retry.hidden = !student || Boolean(lockedFine) || dashboard.attendanceVerificationState !== 'error';
     dashboard.fineStudent.value = selectedStudent;
     dashboard.fineEvent.value = options.some(item => item.id === selectedEvent) ? selectedEvent : '';
   }
@@ -1829,18 +1870,35 @@ export class AdminDashboard {
   closePastEventRemovalModal() {
     const dashboard = this;
     dashboard.pastEventRemovalModal.hidden = true;
+    dashboard.pastEventCountGeneration = (dashboard.pastEventCountGeneration || 0) + 1;
+    dashboard.pastEventCountReady = false;
     dashboard.selectedPastEventForRemoval = undefined;
   }
-  openPastEventRemovalModal(eventId) {
+  async openPastEventRemovalModal(eventId) {
     const dashboard = this;
     if (!dashboard.can('deleteEvents')) return;
     const event = dashboard.events.find(item => item.id === eventId);
     if (!event) return;
     dashboard.selectedPastEventForRemoval = event;
-    const attendanceCount = dashboard.attendance.filter(record => record.eventId === event.id).length;
-    dashboard.document.querySelector("#pastEventRemovalMessage").textContent = `Removing ${event.name} will permanently remove ${attendanceCount} student attendance record${attendanceCount === 1 ? "" : "s"} from My Attendances, Event History, and the Attendance Line. Linked fines will remain as administrative records.`;
+    const generation = dashboard.pastEventCountGeneration = (dashboard.pastEventCountGeneration || 0) + 1;
+    dashboard.pastEventCountReady = false;
+    const button = dashboard.document.querySelector('#confirmPastEventRemoval');
+    const message = dashboard.document.querySelector('#pastEventRemovalMessage');
+    button.disabled = true;
+    message.textContent = 'Checking attendance records…';
     dashboard.pastEventRemovalModal.hidden = false;
-    dashboard.document.querySelector("#confirmPastEventRemoval").focus();
+    const current = () => generation === dashboard.pastEventCountGeneration && dashboard.scope.initialized && !dashboard.pastEventRemovalModal.hidden && dashboard.selectedPastEventForRemoval?.id === event.id;
+    try {
+      const snapshot = await getCountFromServer(query(collection(db, 'attendance'), where('eventId', '==', event.id)));
+      if (!current()) return;
+      const attendanceCount = Number(snapshot.data().count);
+      message.textContent = `Removing ${event.name} will permanently remove ${attendanceCount} student attendance record${attendanceCount === 1 ? '' : 's'} from My Attendances, Event History, and the Attendance Line. Linked fines will remain as administrative records.`;
+      dashboard.pastEventCountReady = true;
+      button.disabled = false;
+      button.focus();
+    } catch {
+      if (current()) message.textContent = 'Unable to verify attendance records. Close and reopen to retry.';
+    }
   }
   async removeEventAndRecords(event) {
     const dashboard = this;
@@ -2129,8 +2187,8 @@ export class AdminDashboard {
   handleOpenDataCleanupClick() {
     const dashboard = this;
     if (!dashboard.can('resetData')) return;
-    dashboard.renderDataCleanupCounts();
     dashboard.dataCleanupModal.hidden = false;
+    void dashboard.renderDataCleanupCounts();
     dashboard.clearEventData.focus();
   }
   handleDataCleanupModalClick(event) {
@@ -2175,7 +2233,10 @@ export class AdminDashboard {
     if (!dashboard.attendanceSyncService) return;
     dashboard.syncAttendanceNow.disabled = true;
     try {
-      if (activeView === 'attendance-line') await dashboard.historyController.reload();else await (activeView === 'dashboard' ? dashboard.liveAttendanceSyncService : dashboard.attendanceSyncService).syncNow();
+      if (activeView === 'attendance-line') await dashboard.historyController.reload();
+      else if (activeView === 'dashboard') await dashboard.liveAttendanceSyncService.syncNow();
+      else if (activeView === 'assign-fine' && dashboard.fineAttendanceActive && dashboard.fineAttendanceUid) await dashboard.attendanceSyncService.syncNow();
+      else return;
       showDashboardToast("Attendance synced", "The Attendance Line was refreshed from Firestore.");
     } catch (error) {
       const message = firebaseErrorCode(error) === "permission-denied" ? "Firestore denied this server refresh. Confirm the deployed rules recognize your active attendance-management role, then sign out and sign in again." : "Firestore could not refresh attendance. Check your connection and try again.";
@@ -2591,7 +2652,7 @@ export class AdminDashboard {
   async handleConfirmPastEventRemovalClick() {
     const dashboard = this;
     if (!dashboard.can('deleteEvents')) return;
-    if (!dashboard.selectedPastEventForRemoval) return;
+    if (!dashboard.selectedPastEventForRemoval || !dashboard.pastEventCountReady) return;
     const event = dashboard.selectedPastEventForRemoval;
     const button = dashboard.document.querySelector("#confirmPastEventRemoval");
     button.disabled = true;

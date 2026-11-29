@@ -91,7 +91,11 @@ export class AttendanceSyncService {
       if (!snapshot.metadata.fromCache) this.cancel(this.verificationTimer);
       this.onRecords(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
       this.onStatus({ state: snapshot.metadata.fromCache ? "cached" : "live", syncedAt: new Date() });
-    }, (error) => { this.cancel(this.verificationTimer); if (generation === this.generation) this.onStatus({ state: "error", error }); });
+    }, (error) => {
+      if (generation !== this.generation) return;
+      this.cancel(this.verificationTimer);
+      this.onStatus({ state: "error", error });
+    });
   }
 
   async syncNow() {
