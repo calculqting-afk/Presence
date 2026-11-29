@@ -112,7 +112,13 @@ test('concurrent Firebase config aliases share initialization and memory-cache c
   const modules = ['config/firebase-config.js', 'config/firebase-config.js?v=old'].map(identifier => new vm.SourceTextModule(source,{context,identifier}));
   await Promise.all(modules.map(module => module.link(() => sdk)));
   await Promise.all(modules.map(module => module.evaluate()));
-  assert.equal(initialized,2); assert.equal(cleared,1); assert.equal(listeners,1);
+  assert.equal(initialized,1); assert.equal(apps.size,1);
+  assert.equal(modules[0].namespace.studentProvisioningAuth,undefined);
+  const first = modules[0].namespace.getStudentProvisioningServices();
+  const second = modules[1].namespace.getStudentProvisioningServices();
+  assert.equal(first.auth,second.auth); assert.equal(first.db,second.db);
+  assert.notEqual(first.auth,modules[0].namespace.auth);
+  assert.equal(initialized,2); assert.equal(apps.size,2); assert.equal(cleared,1); assert.equal(listeners,1);
   assert.equal(modules[0].namespace.db, modules[1].namespace.db);
   assert.equal(modules[0].namespace.auth, modules[1].namespace.auth);
   assert.equal(modules[0].namespace.studentProvisioningDb, modules[1].namespace.studentProvisioningDb);

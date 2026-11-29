@@ -25,7 +25,7 @@ async function load(relative) {
   await entry.link((specifier, parent) => {
     if (specifier.startsWith('https:')) return synthetic('sdk', sdk);
     if (specifier.includes('firebase-config')) return synthetic('config', { SUPER_ADMIN_UID: 'owner',
-      auth: {}, db: {}, studentIdToEmail: id => `${id}@student.test`, studentProvisioningAuth: {}, studentProvisioningDb: {} });
+      auth: {}, db: {}, studentIdToEmail: id => `${id}@student.test`, studentProvisioningAuth: {}, studentProvisioningDb: {}, getStudentProvisioningServices: () => ({auth: {}, db: {}}) });
     return module(path.resolve(path.dirname(parent.identifier), specifier.split('?')[0]));
   });
   await entry.evaluate();
