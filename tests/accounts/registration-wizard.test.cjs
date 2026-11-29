@@ -36,7 +36,7 @@ async function fixture({ resubmit = false } = {}) {
     querySelectorAll: selector => selector === '[data-registration-step]' ? panels : selector === '[data-registration-indicator]' ? indicators : selector === '[data-registration-review]' ? review : [],
     get values() { return Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.value])); }, reset() { for (const field of Object.values(fields)) field.value = ''; } };
   const handlers = new Map();
-  const registration = new entry.namespace.RegistrationController({ document: {}, onSuccess: (...args) => success.push(args), studentIdToEmail: id => id + '@test.invalid' });
+  const registration = new entry.namespace.RegistrationController({ document: {}, getProvisioning: () => ({ auth: {}, db: {} }), onSuccess: (...args) => success.push(args), studentIdToEmail: id => id + '@test.invalid' });
   const wizard = new entry.namespace.RegistrationWizard({ form, error, listen(target, event, handler) { if (!handlers.has(target)) handlers.set(target, {}); handlers.get(target)[event] = handler; }, isBusy: () => registration.registrationBusy });
   registration.registrationForm = form; registration.registrationError = error; registration.registrationDialog = { querySelectorAll: () => [] };
   registration.wizard = wizard; registration.close = () => calls.push('closed'); wizard.initialize();

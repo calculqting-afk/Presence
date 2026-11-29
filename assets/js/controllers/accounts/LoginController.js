@@ -1,13 +1,13 @@
 import { DeviceSessionController } from './DeviceSessionController.js';
 import { SessionToastFeedback } from '../ui/DashboardToastController.js';
 import { mascotMarkup, mascotStateForFeedback } from '../ui/PresenceMascotController.js';
-import { db, studentIdToEmail, studentProvisioningAuth, studentProvisioningDb } from '../../../../config/firebase-config.js';
+import { db, studentIdToEmail, getStudentProvisioningServices } from '../../../../config/firebase-config.js';
 import { ControllerScope } from '../../core/shared/ControllerScope.js';
 import { AuthActionController } from './AuthActionController.js';
 import { StudentIdentityController } from '../students/StudentIdentityController.js';
 import { SurveyLinkService } from '../surveys/SurveyLinkService.js';
 import { SurveyEntryController } from '../surveys/SurveyEntryController.js';
-import { RegistrationController } from './RegistrationController.js';
+import { LazyRegistrationController } from './LazyRegistrationController.js';
 import { LoginSessionService } from './LoginSessionService.js';
 import { DashboardPerformanceController } from '../dashboard/DashboardPerformanceController.js';
 import { clearPhoneReminders } from '../notifications/PhoneAttendanceReminders.js';
@@ -22,9 +22,15 @@ export class LoginController {
     this.scope = new ControllerScope();
     this.metrics = sessionService.metrics || new DashboardPerformanceController({ role: 'login', performance: window.performance });
     this.deviceSession = deviceSession || new DeviceSessionController({ document, window, authentication: sessionService.auth });
-    this.registration = registration || new RegistrationController({ document, db,
-      provisioningAuth: studentProvisioningAuth, provisioningDb: studentProvisioningDb,
-      studentIdToEmail, onSuccess: (title, message) => this.showToast(title, message) });
+    this.registration = registration || new LazyRegistrationController({ document,
+      create: async () => {
+        const { RegistrationController } = await import('./RegistrationController.js');
+        return new RegistrationController({ document, db, studentIdToEmail,
+          getProvisioning: getStudentProvisioningServices, bindOpenButtons: false,
+          onSuccess: (title, message) => this.showToast(title, message) });
+      },
+      prepare: async () => (await import('./RegistrationResources.js')).prepareRegistration(document),
+      onError: (title, message) => this.showToast(title, message) });
     this.surveyEntry = surveyEntry || new SurveyEntryController({ window, auth: sessionService.auth,
       subscribe: sessionService.subscribe, isLoginBusy: () => this.loginAction.busy,
       resolveRole: user => sessionService.resolveExistingRole(user) });

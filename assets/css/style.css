@@ -513,7 +513,7 @@ footer {
 .dialog-close { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; background: none; border: 0; color: #7d8a9d; font-size: 1.25rem; }
 .dialog-action { padding: 11px 24px; color: white; background: var(--blue-700); border: 0; border-radius: 10px; font-size: .78rem; font-weight: 700; }
 .password-help-dialog { max-height: calc(100dvh - 40px); overflow-y: auto; }
-.dialog-icon.presence-modal-logo { background: transparent url('../images/presence-logo.png') center / contain no-repeat; border-radius: 12px; }
+.dialog-icon.presence-modal-logo { background: transparent url('../images/presence-logo-small.png') center / contain no-repeat; border-radius: 12px; }
 .password-help-contact { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; text-decoration: none; line-height: 1.5; }
 .password-help-contact:hover { filter: brightness(1.1); }
 .password-help-contact:focus-visible { outline: 3px solid var(--blue-700); outline-offset: 4px; }

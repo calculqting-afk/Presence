@@ -6,13 +6,15 @@ import { GenderPolicy } from '../../core/students/GenderPolicy.js';
 import { PolicyAgreementPolicy as Policy } from '../../core/accounts/PolicyAgreementPolicy.js';
 
 export class RegistrationController {
-  constructor({ document = globalThis.document, db, provisioningAuth, provisioningDb, studentIdToEmail, onSuccess = () => {} } = {}) {
+  constructor({ document = globalThis.document, db, provisioningAuth, provisioningDb, studentIdToEmail, getProvisioning, bindOpenButtons = true, onSuccess = () => {} } = {}) {
     this.document = document;
     this.db = db;
     this.provisioningAuth = provisioningAuth;
     this.provisioningDb = provisioningDb;
     this.studentIdToEmail = studentIdToEmail;
     this.onSuccess = onSuccess;
+    this.getProvisioning = getProvisioning;
+    this.bindOpenButtons = bindOpenButtons;
     this.bound = false;
   }
 
@@ -30,8 +32,10 @@ export class RegistrationController {
     this.wizard = new RegistrationWizard({ form: this.registrationForm, error: this.registrationError,
       listen: (target, type, handler) => this.listen(target, type, handler), isBusy: () => this.registrationBusy });
     this.wizard.initialize();
-    this.listen(this.document.querySelector('#openRegistration'), 'click', () => this.open(this.registrationDialog));
-    this.listen(this.document.querySelector('#openRegistrationStatus'), 'click', () => this.open(this.statusDialog));
+    if (this.bindOpenButtons) {
+      this.listen(this.document.querySelector('#openRegistration'), 'click', () => this.open(this.registrationDialog));
+      this.listen(this.document.querySelector('#openRegistrationStatus'), 'click', () => this.open(this.statusDialog));
+    }
     this.document.querySelectorAll('[data-close-registration]').forEach(button => this.listen(button, 'click', () => this.close(this.registrationDialog)));
     this.document.querySelectorAll('[data-close-registration-status]').forEach(button => this.listen(button, 'click', () => this.close(this.statusDialog)));
     this.listen(this.registrationDialog, 'click', event => { if (event.target === this.registrationDialog) this.close(this.registrationDialog); });
@@ -106,6 +110,13 @@ export class RegistrationController {
     return '';
   }
 
+  ensureProvisioning() {
+    if (this.provisioningAuth && this.provisioningDb) return;
+    const { auth, db } = this.getProvisioning();
+    this.provisioningAuth = auth;
+    this.provisioningDb = db;
+  }
+
   async addAgreement(batch, uid) {
     const reference = doc(this.provisioningDb, ...Policy.path(uid));
     const existing = await getDoc(reference);
@@ -127,6 +138,7 @@ export class RegistrationController {
     this.registrationDialog?.querySelectorAll('[data-close-registration]').forEach(button => { button.disabled = true; });
     this.setBusy(form, true, 'Sending…');
     try {
+      this.ensureProvisioning();
       const accountIdKey = this.accountIdKey(values.accountId);
       let credential;
       try {
@@ -179,6 +191,7 @@ export class RegistrationController {
     const submit = form.querySelector('[type="submit"]'); submit.dataset.defaultLabel ||= submit.textContent;
     this.setBusy(form, true, 'Checking…');
     try {
+      this.ensureProvisioning();
       const values = Object.fromEntries(new FormData(form));
       const credential = await signInWithEmailAndPassword(this.provisioningAuth, this.studentIdToEmail(values.accountId), values.password);
       const accountIdKey = this.accountIdKey(values.accountId);

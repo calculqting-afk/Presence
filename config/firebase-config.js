@@ -27,11 +27,15 @@ export const legacyCacheCleared = (runtime.legacyCacheCleared ||= clearIndexedDb
   console.warn('Close older Presence tabs and reload to finish clearing the previous offline cache.');
   return false;
 }));
-const studentProvisioningApp = runtime.studentProvisioningApp ||= initializeApp(firebaseConfig, "student-provisioning");
-export const studentProvisioningAuth = runtime.studentProvisioningAuth ||= getAuth(studentProvisioningApp);
-// A separate Firebase app lets a new applicant authenticate and create only their
-// own pending request without replacing the person currently using the login app.
-export const studentProvisioningDb = runtime.studentProvisioningDb ||= getFirestore(studentProvisioningApp);
+// Initialize the isolated applicant account only for registration/admin actions.
+export let studentProvisioningAuth = runtime.studentProvisioningAuth;
+export let studentProvisioningDb = runtime.studentProvisioningDb;
+export function getStudentProvisioningServices() {
+  const provisioningApp = runtime.studentProvisioningApp ||= initializeApp(firebaseConfig, "student-provisioning");
+  studentProvisioningAuth = runtime.studentProvisioningAuth ||= getAuth(provisioningApp);
+  studentProvisioningDb = runtime.studentProvisioningDb ||= getFirestore(provisioningApp);
+  return { auth: studentProvisioningAuth, db: studentProvisioningDb };
+}
 // Super Admin routing uses server-issued Firebase custom claims.
 
 if (!runtime.analyticsScheduled) {

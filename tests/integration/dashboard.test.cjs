@@ -1715,7 +1715,7 @@ for (const role of ['admin', 'student']) test(`the real ${role} bootstrap evalua
   };
   const resolve = (specifier, parent) => {
     if(specifier.startsWith('https:')) return synthetic('sdk',sdk);
-    if(specifier.includes('firebase-config.js')) return synthetic('config',{ SUPER_ADMIN_UID: 'admin', auth: {}, db: {}, studentIdToEmail: x => x, studentProvisioningAuth: {} });
+    if(specifier.includes('firebase-config.js')) return synthetic('config',{ SUPER_ADMIN_UID: 'admin', auth: {}, db: {}, studentIdToEmail: x => x, studentProvisioningAuth: {}, getStudentProvisioningServices: () => ({auth: {}, db: {}}) });
     return load(path.resolve(path.dirname(parent.identifier),specifier.split('?')[0]));
   };
   const entry = load(path.join(root,'assets/js/dashboard.js')); await entry.link(resolve); await entry.evaluate();

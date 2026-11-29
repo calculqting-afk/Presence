@@ -30,7 +30,7 @@ import { AttendanceRelativeTime } from '../controllers/attendance/AttendanceRela
 import { SurveyConfirmationController } from '../controllers/surveys/SurveyConfirmationController.js';
 import { AttendanceReportController } from '../controllers/reports/AttendanceReportController.js';
 import { StudentPasswordPolicy } from '../core/accounts/StudentPasswordPolicy.js';
-import { currentUser, activeView, currentUserRole, escapeHtml, ASSIGNABLE_ROLE_LABELS, firebaseErrorCode, roleLabel, roleChangeErrorMessage, formatBirthday, FineModalController, showDashboardToast, createNotification, resetFacePhotoInDrive, waitForFaceRegistration, openView, formatEventDate, formatEventTime, timePlusMinutes, formatTimeWindow, eventOpenDate, eventCloseDate, eventCheckInCloseDate, eventCheckoutCloseDate, isEventFinished, formatAttendanceTimestamp, attendanceDuration, getEventStatus, arrivalStatusBadge, eventStatusBadge, getInitials, formatServiceMinutes, formatFineDate, getFineHistory, fineDetailsMarkup, updateDashboardGreeting, auth, db, studentIdToEmail, studentProvisioningAuth, createUserWithEmailAndPassword, deleteUser, signInWithEmailAndPassword, signOut, updatePassword, updateProfile, Timestamp, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, getDocsFromServer, onSnapshot, orderBy, query, serverTimestamp, setDoc, where, writeBatch } from '../dashboard.js?v=20261122-feature-folders';
+import { currentUser, activeView, currentUserRole, escapeHtml, ASSIGNABLE_ROLE_LABELS, firebaseErrorCode, roleLabel, roleChangeErrorMessage, formatBirthday, FineModalController, showDashboardToast, createNotification, resetFacePhotoInDrive, waitForFaceRegistration, openView, formatEventDate, formatEventTime, timePlusMinutes, formatTimeWindow, eventOpenDate, eventCloseDate, eventCheckInCloseDate, eventCheckoutCloseDate, isEventFinished, formatAttendanceTimestamp, attendanceDuration, getEventStatus, arrivalStatusBadge, eventStatusBadge, getInitials, formatServiceMinutes, formatFineDate, getFineHistory, fineDetailsMarkup, updateDashboardGreeting, auth, db, studentIdToEmail, getStudentProvisioningServices, createUserWithEmailAndPassword, deleteUser, signInWithEmailAndPassword, signOut, updatePassword, updateProfile, Timestamp, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, getDocsFromServer, onSnapshot, orderBy, query, serverTimestamp, setDoc, where, writeBatch } from '../dashboard.js?v=20261122-feature-folders';
 import { ScopedSubscriptions } from '../core/shared/ScopedSubscriptions.js';
 import { AttendanceSyncService, AttendanceRealtimeBridge } from '../controllers/attendance/AttendanceController.js?v=20261122-feature-folders';
 import { GeofenceController } from '../controllers/location/GeofenceController.js?v=20261122-feature-folders';
@@ -2683,6 +2683,7 @@ export class AdminDashboard {
           await deleteDoc(idReference);
         }
         const authEmail = studentIdToEmail(student.accountId);
+        const { auth: studentProvisioningAuth } = getStudentProvisioningServices();
         let credential;
         try {
           credential = await createUserWithEmailAndPassword(studentProvisioningAuth, authEmail, student.password);
@@ -2971,11 +2972,13 @@ export class AdminDashboard {
     const confirmButton = dashboard.document.querySelector("#confirmRemoveStudent");
     confirmButton.disabled = true;
     confirmButton.textContent = "Removing account…";
+    let studentProvisioningAuth;
     try {
       await dashboard.recentLogin.require();
       const latestProfile = await getDocFromServer(doc(db, 'students', studentToRemove.uid));
       if (!latestProfile.exists()) throw Error('The student was already removed. Refresh the directory.');
       Object.assign(studentToRemove, latestProfile.data(), { uid: studentToRemove.uid });
+      ({ auth: studentProvisioningAuth } = getStudentProvisioningServices());
       await signOut(studentProvisioningAuth).catch(() => {});
       const credential = await signInWithEmailAndPassword(studentProvisioningAuth, studentToRemove.authEmail || studentIdToEmail(studentToRemove.accountId), currentPassword);
       if (credential.user.uid !== studentToRemove.uid) throw new Error("The password does not match this student account.");
@@ -3000,7 +3003,7 @@ export class AdminDashboard {
       dashboard.closeRemoveModal();
       showDashboardToast("Account Completely Removed", `${studentToRemove.accountId} and all saved student data were removed from Firebase.`);
     } catch (error) {
-      await signOut(studentProvisioningAuth).catch(() => {});
+      if (studentProvisioningAuth) await signOut(studentProvisioningAuth).catch(() => {});
       confirmButton.disabled = false;
       confirmButton.textContent = "Remove account completely";
       const message = error.code === "auth/invalid-credential" || error.code === "auth/wrong-password" ? "The current student password is incorrect." : error.message || "An error occurred while removing the account.";
