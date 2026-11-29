@@ -19,10 +19,12 @@ export class FaceRecognitionEngine {
     }).catch(error=>{loading=null;throw error;});
   }
   constructor(human) { this.human=human; this.queue=Promise.resolve(); }
-  analyze(input) {
+  analyze(input, { embedding = true, liveness = true } = {}) {
     // One inference at a time, including when a dialog was closed mid-inference.
     const run=this.queue.then(async()=>{
-      const result=await this.human.detect(input);
+      // Preview needs pose and liveness, not a new identity template every frame.
+      // Explicitly restore description for captures and stored-photo preparation.
+      const result=await this.human.detect(input,{face:{description:{enabled:embedding},antispoof:{enabled:liveness},liveness:{enabled:liveness}}});
       return { face:result.face.map(face=>({box:[...face.box],boxScore:face.boxScore,faceScore:face.faceScore,
         real:face.real,live:face.live,rotation:face.rotation,embedding:face.embedding ? [...face.embedding] : []})) };
     });
@@ -30,7 +32,7 @@ export class FaceRecognitionEngine {
   }
   async reference(imageDataUrl, document=globalThis.document) {
     const image=document.createElement('img'); image.src=imageDataUrl; await image.decode();
-    const result=await this.analyze(image);
+    const result=await this.analyze(image,{liveness:false});
     const assessment=assessFace(result,image.naturalWidth,image.naturalHeight,{live:false});
     if(!assessment.ready)throw Error('Registered photo needs review: '+assessment.message);
     return assessment.face.embedding;

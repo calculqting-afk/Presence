@@ -1,4 +1,9 @@
 {
+  "1.8.39": [
+    "Guided face registration with automatic photo capture and retake.",
+    "Clearer movement, lighting and camera feedback.",
+    "Prepare existing face photos and review enrollment as an administrator."
+  ],
   "1.8.38": [
     "Lighter login loading with the smooth four-second logo animation.",
     "Fine assignment loads only the selected student’s attendance.",

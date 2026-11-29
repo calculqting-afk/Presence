@@ -9,9 +9,9 @@ async function load(name='FaceEnrollmentController') {
 function dom() {
   const listeners=new Map(),timers=new Map();let next=0;
   const node=()=>{const children=new Map();return {hidden:false,disabled:false,checked:false,textContent:'',value:'',src:'',srcObject:null,
-    setAttribute(){},removeAttribute(name){delete this[name];},querySelector(key){if(!children.has(key))children.set(key,node());return children.get(key);},
+    dataset:{},style:{setProperty(){}},setAttribute(){},removeAttribute(name){delete this[name];},querySelector(key){if(!children.has(key))children.set(key,node());return children.get(key);},
     addEventListener(){},removeEventListener(){},append(){},showModal(){this.open=true;},close(){this.open=false;},remove(){this.removed=true;},focus(){},
-    videoWidth:640,videoHeight:480,play:async()=>{},decode:async()=>{},getContext:()=>({drawImage(){}}),toDataURL:()=> 'data:image/jpeg;base64,YWJj'};};
+    videoWidth:640,videoHeight:480,play:async()=>{},decode:async()=>{},getContext:()=>({translate(){},scale(){},drawImage(){},getImageData:()=>({data:Uint8ClampedArray.from({length:4096},(_,i)=>i%4===3?255:120)})}),toDataURL:()=> 'data:image/jpeg;base64,YWJj'};};
   const document={hidden:false,activeElement:node(),body:node(),createElement:node,
     addEventListener:(type,fn)=>listeners.set(type,fn),removeEventListener:(type,fn)=>{if(listeners.get(type)===fn)listeners.delete(type);}};
   const window={setTimeout:fn=>{timers.set(++next,fn);return next;},clearTimeout:id=>timers.delete(id)};
@@ -79,6 +79,236 @@ test('camera rejection restores an actionable retry without exposing a capture/s
   assert.equal(f.controller.dialog.querySelector('[data-start]').hidden,false);assert.equal(f.controller.stream,null);
   assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Allow camera/);
   assert.equal(f.controller.embedding,null);assert.equal(f.calls.some(call=>call.action==='submit'),false);f.controller.close();
+});
+
+test('selfie preview and encoded photo have matching orientation without a mirror control',async()=>{
+  const f=await fixture();await f.controller.open();
+  assert.doesNotMatch(f.controller.dialog.innerHTML,/data-mirror|Mirror camera/);
+  const css=fs.readFileSync(path.resolve(__dirname,'../../assets/css/face-enrollment.css'),'utf8');
+  assert.match(css,/video \{ transform:scaleX\(-1\);/);
+  assert.match(css,/\.face-enrollment-student img \{ transform:none;/);
+  assert.equal(f.calls.some(call=>call.action==='submit'),false);f.controller.close();
+});
+
+test('camera requires centered face, good lighting and completed movement before automatic capture',async()=>{
+  let box=[210,100,220,260],ready=true,light=120;
+  const face=()=>({box,faceScore:.99,boxScore:.99,embedding:Array(1024).fill(.1),real:.99,live:.99,rotation:{angle:{yaw:0,pitch:0,roll:0}}});
+  const f=await fixture({loadEngine:async()=>({analyze:async()=>({face:[face()]})})});await f.controller.open();
+  const original=f.document.createElement;
+  f.document.createElement=()=>{const node=original();node.getContext=()=>({translate(){},scale(){},drawImage(){},getImageData:()=>({data:Uint8ClampedArray.from({length:4096},(_,i)=>i%4===3?255:light)})});return node;};
+  f.controller.dialog.querySelector('[data-consent]').checked=true;
+  f.controller.stream={getTracks:()=>[]};f.controller.engine=await f.controller.loadEngine();f.controller.deadline=20000;
+  f.controller.challenge={step:2,update:value=>value.ready?{...value,ready,message:'Ready to capture.'}:value};
+  const generation=f.controller.generation,button=f.controller.dialog.querySelector('[data-capture]');
+  light=20;await f.controller.loop(generation);assert.equal(button.disabled,true);assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/light source/);
+  light=120;box=[0,100,220,260];await f.controller.loop(generation);assert.equal(button.disabled,true);assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/center/);
+  box=[210,100,220,260];ready=false;await f.controller.loop(generation);assert.equal(button.disabled,true);
+  light=20;f.controller.readyUntil=11000;await f.controller.capture(generation);assert.equal(f.controller.photo,null,'capture must recheck lighting');
+  assert.ok(f.controller.stream,'a bad still frame should resume checks');assert.equal(button.disabled,true);f.controller.close();
+});
+
+test('low liveness does not block movement instructions or enable capture',async()=>{
+  let score=.2,moved=false;const options=[];
+  const face=()=>({box:[210,100,220,260],faceScore:.99,boxScore:.99,embedding:Array(1024).fill(.1),real:score,live:score,rotation:{angle:{yaw:0,pitch:0,roll:0}}});
+  const f=await fixture({loadEngine:async()=>({analyze:async(input,config)=>{options.push(config);return {face:[face()]};}})});await f.controller.open();
+  f.controller.dialog.querySelector('[data-consent]').checked=true;
+  f.controller.stream={getTracks:()=>[]};f.controller.engine=await f.controller.loadEngine();f.controller.deadline=20000;
+  f.controller.challenge={step:2,update:value=>{assert.equal(value.ready,true,'movement quality must not require liveness or embedding');return {...value,ready:moved,message:'Turn your head slightly left.'};}};
+  const generation=f.controller.generation,button=f.controller.dialog.querySelector('[data-capture]');
+  await f.controller.loop(generation);assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Turn your head/);assert.equal(button.disabled,true);
+  assert.equal(options[0].embedding,false,'preview avoids computing the identity template');
+  moved=true;await f.controller.loop(generation);assert.equal(f.controller.dialog.querySelector('[data-live]').textContent,'Not confirmed');assert.equal(button.disabled,true);
+  score=.99;await f.controller.loop(generation);assert.ok(f.controller.photo);assert.equal(button.disabled,true);f.controller.close();
+});
+
+test('a stalled live inference stops at the session deadline and discards a late result',async()=>{
+  let resolve,stopped=0;
+  const f=await fixture({getMedia:async()=>({getTracks:()=>[{stop:()=>stopped++}]}),loadEngine:async()=>({analyze:()=>new Promise(done=>{resolve=done;})})});
+  await f.controller.open();f.controller.dialog.querySelector('[data-consent]').checked=true;await f.controller.startCamera(f.controller.generation);
+  assert.equal(f.timers.size,1);const timeout=[...f.timers.values()][0];timeout();
+  assert.equal(stopped,1);assert.equal(f.controller.stream,null);assert.equal(f.controller.dialog.querySelector('[data-start]').textContent,'Retry camera checks');
+  resolve({face:[]});await new Promise(done=>setImmediate(done));
+  assert.equal(f.timers.size,0);assert.equal(f.controller.dialog.querySelector('[data-capture]').hidden,true);assert.equal(f.calls.some(call=>call.action==='submit'),false);f.controller.close();
+});
+
+test('engine skips template generation for preview and restores it for capture and references',async()=>{
+  const Engine=await load('FaceRecognitionEngine'),options=[];
+  const engine=new Engine({detect:async(input,config)=>{options.push(config);return {face:[]};}});
+  await engine.analyze('preview',{embedding:false,liveness:false});await engine.analyze('capture');
+  assert.equal(options[0].face.description.enabled,false);assert.equal(options[1].face.description.enabled,true);
+  assert.equal(options[0].face.antispoof.enabled,false);assert.equal(options[0].face.liveness.enabled,false);
+  assert.equal(options[1].face.antispoof.enabled,true);assert.equal(options[1].face.liveness.enabled,true,'capture restores both liveness models');
+});
+
+test('progress ring reaches 100 only when all checks pass and is hidden on camera stop',async()=>{
+  const f=await fixture();await f.controller.open();
+  f.controller.feedback({state:'working',progress:100,step:'Confirming live face'});
+  assert.equal(f.controller.dialog.querySelector('[data-progress-percent]').textContent,'85%','unchecked progress cannot imply completion');
+  f.controller.feedback({state:'ready',progress:85,step:'Complete · Ready to capture'});
+  assert.equal(f.controller.dialog.querySelector('[data-progress-percent]').textContent,'100%');
+  f.controller.stopCamera();assert.equal(f.controller.dialog.querySelector('[data-camera-progress]').hidden,true);f.controller.close();
+});
+
+async function automaticFixture() {
+  const face=()=>({box:[210,100,220,260],faceScore:.99,boxScore:.99,embedding:Array(1024).fill(.1),real:.99,live:.99,rotation:{angle:{yaw:0,pitch:0,roll:0}}});
+  const state={now:10000,lighting:120,uploads:0,captures:0,stopped:0,faces:[face()],finalFaces:null};
+  const engine={reference:async()=>Array(1024).fill(.1),analyze:async(input,options)=>{
+    if(options?.embedding===false)return {face:state.faces};
+    state.captures++;if(state.deferCapture)return new Promise(resolve=>{state.resolveCapture=resolve;});
+    return {face:state.finalFaces||state.faces};
+  }};
+  const f=await fixture({now:()=>state.now,loadEngine:async()=>engine,upload:async()=>state.uploads++,getMedia:async()=>({getTracks:()=>[{stop:()=>state.stopped++}]})});
+  const create=f.document.createElement;
+  f.document.createElement=()=>{const element=create();element.getContext=()=>({translate(){},scale(){},drawImage(){},getImageData:()=>({data:Uint8ClampedArray.from({length:4096},(_,i)=>i%4===3?255:state.lighting)})});return element;};
+  await f.controller.open();f.controller.dialog.querySelector('[data-consent]').checked=true;await f.controller.startCamera(f.controller.generation);await new Promise(resolve=>setImmediate(resolve));
+  // The movement policy is tested separately; these tests begin after it passes.
+  f.controller.challenge={step:3,update:quality=>({...quality,ready:quality.ready,step:3,progress:85})};
+  const advance=async(ms=250)=>{state.now+=ms;f.window.clearTimeout(f.controller.timer);await f.controller.loop(f.controller.generation);};
+  return {...f,state,face,advance};
+}
+
+test('automatic capture follows completed movement without a second countdown and uploads only after Use photo',async()=>{
+  const f=await automaticFixture();await f.advance();
+  assert.equal(f.state.captures,1);assert.equal(f.state.stopped,1);assert.equal(f.controller.stream,null);
+  assert.equal(f.controller.dialog.querySelector('[data-save]').textContent,'Use photo');assert.equal(f.controller.dialog.querySelector('[data-retake]').hidden,false);
+  assert.equal(f.state.uploads,0);assert.equal(f.calls.some(call=>call.action==='submit'),false);assert.equal(f.controller.busy,false);assert.equal(f.timers.size,0);
+  await f.controller.save(f.controller.generation);assert.equal(f.state.uploads,1);assert.equal(f.calls.filter(call=>call.action==='submit').length,1);f.controller.close();
+});
+
+test('captured photo is mirrored exactly once before review and upload while inference stays unflipped',async()=>{
+  const f=await automaticFixture(),create=f.document.createElement,operations=[];
+  f.document.createElement=()=>{const canvas=create(),context=canvas.getContext();canvas.getContext=()=>({...context,
+    translate:(x,y)=>operations.push({canvas,type:'translate',x,y}),scale:(x,y)=>operations.push({canvas,type:'scale',x,y}),
+    drawImage:source=>operations.push({canvas,type:'draw',source})});
+    canvas.toDataURL=()=>{operations.push({canvas,type:'encode'});return 'data:image/jpeg;base64,c2VsZmll';};return canvas;
+  };
+  await f.advance();assert.ok(f.controller.photo);
+  const flips=operations.filter(op=>op.type==='scale');assert.equal(flips.length,1);assert.equal(flips[0].x,-1);assert.equal(flips[0].y,1);
+  const photo=flips[0].canvas,photoOps=operations.filter(op=>op.canvas===photo);
+  assert.deepEqual(photoOps.map(op=>op.type),['translate','scale','draw','encode']);
+  assert.equal(photoOps[0].x,640);assert.equal(photo.width,0);assert.equal(photo.height,0);
+  assert.equal(f.controller.dialog.querySelector('img').src,f.controller.photo);assert.equal(f.state.uploads,0);f.controller.close();
+});
+
+for(const failure of ['angle','lighting','liveness','position','consent','multiple faces'])test('automatic capture remains blocked while '+failure+' fails',async()=>{
+  const f=await automaticFixture();
+  if(failure==='angle')f.state.faces[0].rotation.angle.pitch=.6;
+  if(failure==='lighting')f.state.lighting=20;
+  if(failure==='liveness')f.state.faces[0].live=.2;
+  if(failure==='position')f.state.faces[0].box=[0,100,220,260];
+  if(failure==='consent')f.controller.dialog.querySelector('[data-consent]').checked=false;
+  if(failure==='multiple faces')f.state.faces.push(f.face());
+  await f.advance(600);assert.equal(f.state.captures,0);assert.equal(f.controller.photo,null);
+  f.state.faces=[f.face()];f.state.lighting=120;f.controller.dialog.querySelector('[data-consent]').checked=true;
+  await f.advance();assert.equal(f.state.captures,1);assert.ok(f.controller.photo);f.controller.close();
+});
+
+test('a bad final still resumes camera checks without forcing the movement steps to restart',async()=>{
+  const f=await automaticFixture();f.state.finalFaces=[f.face()];f.state.finalFaces[0].rotation.angle.roll=.6;
+  await f.advance();
+  assert.equal(f.state.captures,1);assert.equal(f.controller.photo,null);assert.equal(f.state.uploads,0);assert.ok(f.controller.stream);
+  assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/tilting/);
+  f.state.finalFaces=[f.face()];await f.advance();assert.ok(f.controller.photo);assert.equal(f.state.captures,2);f.controller.close();
+});
+
+test('a late movement finish gets a bounded final-check window and timeout reports its actual blocker',async()=>{
+  const f=await automaticFixture();const originalDeadline=f.controller.deadline;
+  f.state.faces[0].live=.2;f.state.now=originalDeadline-1000;await f.advance();
+  const finalDeadline=f.controller.deadline;assert.equal(finalDeadline,f.state.now+15000);
+  assert.match(f.controller.dialog.querySelector('[data-progress-step]').textContent,/Confirming live face/);
+  assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Live-camera check is not confirmed/);
+  await f.advance(1000);assert.equal(f.controller.deadline,finalDeadline,'each preview must not extend the deadline');
+  f.state.now=finalDeadline;f.timers.get(f.controller.sessionTimer)();
+  assert.equal(f.controller.stream,null);assert.equal(f.state.captures,0);
+  assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Live-camera check is not confirmed/);f.controller.close();
+});
+
+test('final-stage angle guidance names the blocked angle rather than repeating face forward',async()=>{
+  const f=await automaticFixture();f.state.faces[0].rotation.angle.pitch=.6;await f.advance();
+  assert.match(f.controller.dialog.querySelector('[data-progress-step]').textContent,/Adjust head angle/);
+  assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/eye level/);
+  assert.equal(f.state.captures,0);f.controller.close();
+});
+
+test('a rejected final authenticity score keeps the camera running and does not submit a photo',async()=>{
+  const f=await automaticFixture();f.state.finalFaces=[f.face()];f.state.finalFaces[0].real=.2;await f.advance();
+  assert.ok(f.controller.stream);assert.equal(f.controller.photo,null);assert.equal(f.state.uploads,0);
+  assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/authenticity is not confirmed/);
+  f.state.finalFaces=[f.face()];await f.advance();assert.ok(f.controller.photo);assert.equal(f.state.uploads,0);f.controller.close();
+});
+
+test('losing the face during a final still resets movement before camera checks resume',async()=>{
+  const f=await automaticFixture();let reset=false;
+  f.controller.challenge={step:3,update:quality=>({...quality,ready:quality.ready&&!reset,step:reset?0:3,progress:reset?0:85}),reset:()=>{reset=true;}};
+  f.state.finalFaces=[];await f.advance();assert.equal(reset,true);assert.ok(f.controller.stream);assert.equal(f.controller.photo,null);
+  f.state.finalFaces=[f.face()];await f.advance();assert.equal(f.state.captures,1,'a new photo must wait for the movement challenge');f.controller.close();
+});
+
+test('Retake discards the automatic photo and descriptor without uploading',async()=>{
+  const f=await automaticFixture();await f.advance();await f.advance();await f.advance();const oldRequest=f.controller.requestId;
+  assert.ok(oldRequest);await f.controller.startCamera(f.controller.generation);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.controller.photo,null);assert.equal(f.controller.embedding,null);assert.equal(f.controller.requestId,null);assert.equal(f.controller.dialog.querySelector('[data-save]').hidden,true);assert.equal(f.state.uploads,0);f.controller.close();
+});
+
+test('side turn tolerates natural movement, pauses preserve steps, and forward return reuses the capture hold',async()=>{
+  const {FaceCaptureChallenge}=await import('../../assets/js/core/accounts/FaceEnrollmentPolicy.js');
+  const f=await automaticFixture();f.controller.challenge=new FaceCaptureChallenge({direction:1,now:()=>f.state.now,maxGapMs:12000,stableFrames:2,pauseMs:5000});
+  await f.advance();await f.advance();assert.equal(f.controller.challenge.step,1);
+  f.state.faces[0].box=[320,100,220,260];f.state.faces[0].rotation.angle.yaw=.3;await f.advance();assert.equal(f.controller.challenge.step,2);
+  f.state.lighting=20;await f.advance();assert.equal(f.controller.challenge.step,2);assert.equal(f.controller.dialog.querySelector('[data-camera-stage]').dataset.state,'working');
+  assert.match(f.controller.dialog.querySelector('[data-progress-step]').textContent,/Face forward/);assert.equal(f.controller.dialog.querySelector('[data-live]').textContent,'Adjust first');
+  await f.advance(3000);assert.equal(f.controller.challenge.step,2);assert.equal(f.state.captures,0);
+  f.state.lighting=120;f.state.faces=[f.face()];await f.advance();assert.equal(f.state.captures,0);
+  await f.advance(500);assert.equal(f.state.captures,1,'return frames also satisfy the automatic hold');assert.ok(f.controller.photo);assert.equal(f.state.uploads,0);f.controller.close();
+});
+
+test('movement uses lightweight frozen frames and liveness starts on the forward return',async()=>{
+  const {FaceCaptureChallenge}=await import('../../assets/js/core/accounts/FaceEnrollmentPolicy.js');
+  const f=await automaticFixture();const original=f.controller.engine.analyze,calls=[];
+  f.controller.engine.analyze=async(input,options)=>{calls.push({input,options});return original(input,options);};
+  f.controller.challenge=new FaceCaptureChallenge({direction:1,now:()=>f.state.now,maxGapMs:12000,stableFrames:2,pauseMs:5000});
+  await f.advance();await f.advance();f.state.faces[0].rotation.angle.yaw=.3;await f.advance();
+  assert.equal(f.controller.challenge.step,2);
+  assert.equal(calls.length,3);assert.ok(calls.every(call=>call.options.liveness===false));
+  assert.ok(calls.every(call=>call.input!==f.controller.dialog.querySelector('video')),'never infer against a changing video');
+  f.state.faces=[f.face()];await f.advance();assert.equal(calls[3].options.liveness,true);assert.equal(f.state.captures,0);
+  await f.advance();assert.ok(f.controller.photo);assert.equal(f.state.uploads,0);f.controller.close();
+});
+
+test('clearly tracked movement survives exposure and positioning changes, but final photo remains blocked',async()=>{
+  const {FaceCaptureChallenge}=await import('../../assets/js/core/accounts/FaceEnrollmentPolicy.js');
+  const f=await automaticFixture();f.controller.challenge=new FaceCaptureChallenge({direction:1,now:()=>f.state.now,maxGapMs:12000,stableFrames:2,pauseMs:5000});
+  await f.advance();await f.advance();assert.equal(f.controller.challenge.step,1);
+  f.state.lighting=20;f.state.faces[0].box=[50,100,220,260];f.state.faces[0].rotation.angle.yaw=.3;
+  await f.advance();assert.equal(f.controller.challenge.step,2,'tracking is not blocked by intermediate portrait positioning');
+  f.state.faces[0].rotation.angle.yaw=0;await f.advance();await f.advance();assert.equal(f.controller.challenge.step,3);
+  await f.advance(6000);assert.equal(f.controller.challenge.step,3,'clear face tracking retains movement even while the exposure is being adjusted');
+  assert.equal(f.state.captures,0);assert.equal(f.state.uploads,0);assert.match(f.controller.dialog.querySelector('[data-progress-step]').textContent,/Steps saved/);
+  f.state.lighting=120;await f.advance();assert.equal(f.state.captures,0,'off-center portrait is still blocked');
+  f.state.faces=[f.face()];await f.advance();assert.ok(f.controller.photo);assert.equal(f.state.uploads,0);f.controller.close();
+});
+
+test('pose, lighting and capture share one frame even if the live video changes during inference',async()=>{
+  const f=await automaticFixture();const originalCreate=f.document.createElement,draws=[];let frame,still;
+  f.document.createElement=()=>{const canvas=originalCreate();const ctx=canvas.getContext();canvas.getContext=()=>({...ctx,drawImage:(...args)=>draws.push({canvas,source:args[0]})});return canvas;};
+  const engine=f.controller.engine,originalAnalyze=engine.analyze;
+  engine.analyze=async(input,options)=>{
+    if(options?.embedding===false){frame=input;assert.equal(frame.width,640);assert.equal(frame.height,480);const video=f.controller.dialog.querySelector('video');video.videoWidth=1280;video.videoHeight=720;}
+    else still=input;
+    return originalAnalyze(input,options);
+  };
+  await f.advance();assert.ok(f.controller.photo);
+  assert.ok(draws.some(draw=>draw.canvas===still&&draw.source===frame),'capture copies the approved frame instead of grabbing the video again');
+  assert.ok(draws.some(draw=>draw.source===frame&&draw.canvas!==still),'lighting samples the same analyzed frame');
+  assert.equal(frame.width,0);assert.equal(still.width,0,'temporary camera buffers are released');f.controller.close();
+});
+
+for(const action of ['close','timeout'])test('automatic capture discards delayed still results after '+action,async()=>{
+  const f=await automaticFixture();f.state.deferCapture=true;const taking=f.advance();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.state.captures,1);assert.equal(f.controller.busy,true);
+  if(action==='close')f.controller.close();else {const timer=f.timers.get(f.controller.captureTimer);assert.ok(timer);timer();}
+  f.state.resolveCapture({face:[f.face()]});await taking;
+  assert.equal(f.controller.photo,null);assert.equal(f.state.uploads,0);assert.equal(f.controller.busy,false);assert.equal(f.timers.size,0);f.controller.close();
 });
 
 for(const cancelled of [false,true])test('face review releases the native dialog for password confirmation and '+(cancelled?'restores review on cancellation':'saves after confirmation'),async()=>{
