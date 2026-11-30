@@ -30,6 +30,41 @@ test('revocation cannot write when recent-login confirmation fails or is missing
   await assert.rejects(new AttendanceRevocationController({ ...options, requireRecentLogin: async () => { throw Error('cancelled'); } }).revoke(record, 'Verified wrong record', 'REVOKE'), /cancelled/);
   assert.equal(writes, 0);
 });
+
+test('admin password confirmation pauses listeners and validates the renewed user rather than the old password token',async()=>{
+  const browser=fakeBrowser(),events=[];browser.window.Event=class{constructor(type){this.type=type;}};browser.window.dispatchEvent=e=>events.push(e.type);
+  browser.document.body.hasAttribute=name=>name==='data-device-session-enabled';
+  const {ScopedSubscriptions}=await import('../../assets/js/core/shared/ScopedSubscriptions.js');
+  let staleError,errors=0,oldReads=0,newReads=0;
+  const subscriptions=new ScopedSubscriptions({onError:()=>errors++});subscriptions.register('test',['*'],(guard,error)=>{staleError=error;return ()=>{};});subscriptions.setView('modify-students');const priorError=staleError;
+  const old={uid:'admin',email:'admin@example.test',getIdTokenResult:async()=>{oldReads++;return {claims:{auth_time:700}};}};
+  const renewed={uid:'admin',email:old.email,getIdTokenResult:async()=>{newReads++;return {claims:{firebase:{sign_in_provider:'custom'},presenceAuthTime:999,presenceSession:'renewed'}};}};let user=old;
+  const {AdminRecentLogin}=await isolatedModule('assets/js/controllers/admin/AdminRecentLogin.js',{},browser);
+  const gate=new AdminRecentLogin({...browser,getUser:()=>user,getSubscriptions:()=>subscriptions,now:()=>1000000,
+    reauthenticate:async()=>{assert.equal(subscriptions.paused,true);priorError(Error('temporary missing session'));},
+    rebind:async()=>{assert.equal(subscriptions.paused,true);user=renewed;return renewed;}});
+  const waiting=gate.require();await new Promise(done=>setImmediate(done));browser.document.querySelector('input').value='password';
+  await browser.document.querySelector('form').emit('submit',{preventDefault(){}});await waiting;
+  assert.equal(oldReads,1);assert.equal(newReads,1);assert.equal(errors,0);assert.equal(subscriptions.paused,false);
+  assert.deepEqual(events,['presence:password-session-start','presence:password-session-ready']);
+  staleError(Error('real denial'));assert.equal(errors,1,'genuine errors remain visible after restoration');subscriptions.stop();
+});
+
+test('admin recency restores listeners after a wrong password but leaves an uncertain rebind paused',async()=>{
+  for(const stage of ['password','rebind']) {
+    const browser=fakeBrowser();browser.window.Event=class{constructor(type){this.type=type;}};browser.window.dispatchEvent=()=>{};
+    browser.document.body.hasAttribute=()=>true;
+    const subscriptions={paused:false,pause(){this.paused=true;},resume(){this.paused=false;}};
+    const user={uid:'admin',email:'admin@example.test',getIdTokenResult:async()=>({claims:{auth_time:999}})};
+    const {AdminRecentLogin}=await isolatedModule('assets/js/controllers/admin/AdminRecentLogin.js',{},browser);
+    const gate=new AdminRecentLogin({...browser,getUser:()=>user,getSubscriptions:()=>subscriptions,now:()=>1000000,
+      reauthenticate:async()=>{if(stage==='password')throw Error('wrong password');},rebind:async()=>{throw Error('renewal failed');}});
+    const waiting=gate.confirm(user);browser.document.querySelector('input').value='password';
+    await browser.document.querySelector('form').emit('submit',{preventDefault(){}});
+    assert.equal(subscriptions.paused,stage==='rebind');assert.equal(browser.document.querySelector('input').value,'');
+    const cancelled=assert.rejects(waiting,/cancelled/);await browser.document.querySelector('[data-cancel]').emit('click');await cancelled;
+  }
+});
 test('student action presentation omits forbidden controls for every role and profile layout', async () => {
   const { StudentActionsPresenter } = await isolatedModule('assets/js/controllers/students/StudentActionsPresenter.js');
   const { hasPermission } = await isolatedModule('assets/js/core/security/permissions.js');
@@ -1348,8 +1383,10 @@ test('confirmed face reset does not await notification delivery', async () => {
   const dashboard = new AdminDashboard(browser);
   dashboard.can = () => true;
   dashboard.faceRegistrationsByUid = new Map([['student', { registered: true }]]);
+    const invalidations=[];dashboard.faceEnrollmentReview={invalidate:(...args)=>invalidations.push(args)};
   dashboard.notifyRoles = () => new Promise(() => {});
   assert.equal(await dashboard.resetStudentFaceRegistration({ uid: 'student' }), true);
+    assert.deepEqual(invalidations,[['student',true]],'reset invalidates any retained photo before sending the request');
 });
 
 test('notification creation service keeps role/category policy and server timestamps', async () => {
@@ -3136,6 +3173,23 @@ test('admin reset pauses syncing before password confirmation and resumes after 
   steps.length=0;state.subscriptions.passwordSyncPaused=true;
   await AdminDashboard.prototype.handlePasswordChangeFormSubmit.call(state,{preventDefault(){}});
   assert.deepEqual(steps,['pause','verify'],'failed verification must not resume an earlier unconfirmed session');
+});
+
+test('admin presence refresh rejects the stale password user and uses the current bound session',async()=>{
+  const oldUser={uid:'head',getIdToken:async()=>{throw Error('Your session was transferred or ended. Sign in again.');}},renewed={uid:'head',getIdToken:async()=> 'device-token'};
+  const auth={currentUser:renewed},browser=fakeBrowser();
+  const {AdminDashboard}=await isolatedModule('assets/js/admin/AdminDashboard.js',birthdayOnboardingShared({auth,currentUser:oldUser}),browser);
+  let calls=0;const state={presenceClient:{list:async user=>{calls++;assert.equal(await user.getIdToken(),'device-token');return [];}},scheduleStudentsRender(){}};
+  await AdminDashboard.prototype.refreshD1Presence.call(state);assert.equal(calls,1);assert.equal(state.d1PresenceByUid.size,0);
+  auth.currentUser={uid:'different'};await assert.rejects(AdminDashboard.prototype.refreshD1Presence.call(state),/Sign in again/);assert.equal(calls,1);
+});
+
+test('shared admin password confirmation updates dashboard session state through the existing restoration path',async()=>{
+  const browser=fakeBrowser(),oldUser={uid:'head'},renewed={uid:'head'},calls=[];
+  const {AdminDashboard}=await isolatedModule('assets/js/admin/AdminDashboard.js',birthdayOnboardingShared({auth:{currentUser:oldUser},currentUser:oldUser}),browser);
+  const dashboard=new AdminDashboard(browser);
+  dashboard.restoreAdminPasswordSession=async user=>{calls.push(user);return renewed;};
+  assert.equal(await dashboard.recentLogin.rebind(oldUser),renewed);assert.deepEqual(calls,[oldUser]);
 });
 
 test('admin password renewal replaces the shared user and directory reads use the current bound session', async () => {

@@ -10,7 +10,18 @@ import { FeatureReadsService } from './feature-reads.js';
 import { AttendanceQrService } from './attendance-qr.js';
 import { DuringAttendanceService } from './during-attendance.js';
 
-export function handler({ verify = verifyToken, gateway = secret => new FirebaseGateway(secret) } = {}) {
+// Only recognized errors become public messages; never forward raw Drive/service data.
+function faceReferenceFailure(error) {
+  const message=typeof error==='string'?error:'';
+  if(message==='Invalid Firebase sign-in token.')return new SafeError(401,'Sign-in verification expired while loading the photo. Sign out and sign in again.');
+  if(message==='Access denied.'||message==='Unable to read face registration (403).')return new SafeError(403,'Photo access was denied. Sign in again; if it continues, check the deployed access rules.');
+  if(message==='Registered photo changed.')return new SafeError(409,'The registered photo changed. Check this page again.');
+  if(message==='Photo ownership mismatch.')return new SafeError(409,'Saved photo is moved, deleted, or not linked to this student. Check its Drive folder and student UID.');
+  if(message==='Unsupported reference image.')return new SafeError(422,'Saved photo has an unsupported format or is too large. Review this student’s photo.');
+  if(message==='Private server access required.'||message.startsWith('Missing Script Property:'))return new SafeError(503,'Private photo service configuration needs administrator attention.');
+  return new SafeError(503,'Could not open this saved photo in Google Drive. Retry this student; check the photo’s availability if it continues.');
+}
+export function handler({ verify = verifyToken, gateway = secret => new FirebaseGateway(secret), fetcher = fetch } = {}) {
   return async (request, env) => {
     const origin = request.headers.get('Origin');
     const allowed = (env.ALLOWED_ORIGINS || '').split(',').includes(origin);
@@ -45,7 +56,7 @@ export function handler({ verify = verifyToken, gateway = secret => new Firebase
       let body; try { body = JSON.parse(new TextDecoder().decode(data)); } catch { throw new SafeError(400, 'Invalid JSON.'); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new SafeError(400, 'Invalid request.');
       const claims = await verify(token);
-      await consumeApiBudget(env.PRESENCE_DB, claims.sub, url.pathname);
+      await consumeApiBudget(env.PRESENCE_DB, claims.sub, url.pathname, Date.now(), enrollmentRoute?body.action:undefined);
       const presence = env.PRESENCE_ENABLED === 'true' && env.PRESENCE_DB ? new PresenceService(env.PRESENCE_DB) : null;
       if (presenceRoute && !presence) throw new SafeError(503, 'Online status is awaiting D1 activation.');
       // Heartbeats need a verified JWT and SQL device authority, not Firestore.
@@ -67,15 +78,17 @@ export function handler({ verify = verifyToken, gateway = secret => new Firebase
           const endpoint=env.FACE_PHOTO_SERVICE_URL;
           if (!endpoint || !/^https:\/\/script.google.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)
             || !env.FACE_REGISTRATION_SECRET) throw new SafeError(503,'Private face-photo access is awaiting backend setup.');
-          const remote=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+          const remote=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({action:'read-reference',studentUid:uid,fileId,idToken:token,faceReadSecret:env.FACE_REGISTRATION_SECRET}),signal:AbortSignal.timeout(20000)});
-          if (!remote.ok) throw new SafeError(503,'Private face-photo access is unavailable.');
-          const result=await remote.json();
-          if (!result.ok || result.fileId!==fileId) throw new SafeError(503,'Private face-photo access is unavailable.');
+          if (!remote.ok) throw new SafeError(503,'Private photo service is temporarily unavailable. Retry this student.');
+          let result;try{result=await remote.json();}catch{throw new SafeError(503,'Private photo service returned an unexpected response. Retry this student.');}
+          if (!result?.ok) throw faceReferenceFailure(result?.error);
+          if(result.fileId!==fileId)throw new SafeError(409,'The returned photo does not match this registration. Check this page again.');
           return result.imageDataUrl;
         }});
-        if (!['read','reference','submit','review'].includes(body.action)) throw new SafeError(400,'Choose a face enrollment action.');
-        return response(await service[body.action==='reference'?'photo':body.action](claims,body));
+        const actions={read:'read',reference:'photo',submit:'submit',review:'review'};
+        if (!Object.hasOwn(actions,body.action)) throw new SafeError(400,'Choose a face enrollment action.');
+        return response(await service[actions[body.action]](claims,body));
       }
       if (duringRoute) {
         const service = new DuringAttendanceService(db);
@@ -109,7 +122,11 @@ export function handler({ verify = verifyToken, gateway = secret => new Firebase
       const service = new ResetService(db);
       if (url.pathname === '/v1/student/first-login-password') return response(await service.completeFirstLogin(claims, body));
       return response(url.pathname.startsWith('/v1/admin/') ? await service.reset(claims, body) : await service.complete(claims, body));
-    } catch (error) { return response({ error: error instanceof SafeError ? error.message : 'Presence service is temporarily unavailable.' }, error instanceof SafeError ? error.status : 503); }
+    } catch (error) {
+      const retryAfterSeconds=error instanceof SafeError&&error.status===429&&Number.isFinite(error.retryAfterSeconds)?Math.max(1,Math.min(3600,Math.ceil(error.retryAfterSeconds))):null;
+      if(retryAfterSeconds)headers['Retry-After']=String(retryAfterSeconds);
+      return response({ error: error instanceof SafeError ? error.message : 'Presence service is temporarily unavailable.',...(retryAfterSeconds?{retryAfterSeconds}:{}) }, error instanceof SafeError ? error.status : 503);
+    }
   };
 }
 export default { fetch: handler(), async scheduled(_event, env) {

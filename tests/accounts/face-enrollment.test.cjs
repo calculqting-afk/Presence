@@ -16,11 +16,13 @@ async function fixture() {
 test('face enrollment preserves legacy registration, writes no attendance and hides descriptors from status',async()=>{
   const f=await fixture(),old=f.store.get('faceRegistrations/student');
   const result=await f.service.submit(f.claims,f.body);
-  assert.equal(result.template.status,'pending');assert.equal(f.writes.length,1);
+  assert.equal(result.template.status,'ready');assert.equal(f.writes.length,1);
   assert.equal(f.store.get('faceRegistrations/student'),old);
   assert.equal(f.store.get('faceTemplates/student').studentUid,'student');
   assert.equal(f.store.get('faceTemplates/student').verificationLevel,'client-assessed-academic');
-  const read=await f.service.read(f.claims,{});assert.equal(read.template.status,'pending');assert.equal(read.template.embedding,undefined);
+  assert.equal(f.store.get('faceTemplates/student').identityVerified,false);
+  assert.equal(result.template.identityVerified,false);assert.equal(result.template.enrollmentMode,'automatic');
+  const read=await f.service.read(f.claims,{});assert.equal(read.template.status,'ready');assert.equal(read.template.embedding,undefined);
   assert.equal(f.writes.some(write=>/attendance/.test(write.path)),false);
 });
 test('enrollment requires consent, correct model and finite complete descriptors',async()=>{
@@ -43,17 +45,18 @@ test('reset or replacement invalidates old templates immediately without changin
   assert.equal((await f.service.read(f.claims,{})).template,null);
   await assert.rejects(f.service.submit(f.claims,f.body),/changed/);
 });
-test('submission retries are idempotent and cannot overwrite pending or approved templates',async()=>{
+test('submission retries are idempotent and cannot overwrite ready or verified templates',async()=>{
   const f=await fixture();await f.service.submit(f.claims,f.body);await f.service.submit(f.claims,f.body);assert.equal(f.writes.length,1);
-  await assert.rejects(f.service.submit(f.claims,{...f.body,requestId:'22345678-1234-1234-1234-123456789012'}),/pending or approved/);
+  await assert.rejects(f.service.submit(f.claims,{...f.body,requestId:'22345678-1234-1234-1234-123456789012'}),/ready or verified/);
 });
 test('existing photos prepare without pretending to have passed historical liveness',async()=>{
   const f=await fixture();await f.service.submit(f.admin,{...f.body,studentUid:'student',source:'existing',clientChecksPassed:false});
-  assert.equal(f.store.get('faceTemplates/student').clientChecksPassed,false);assert.equal(f.store.get('faceTemplates/student').status,'pending');
+  assert.equal(f.store.get('faceTemplates/student').clientChecksPassed,false);assert.equal(f.store.get('faceTemplates/student').status,'ready');
   assert.equal(f.store.get('faceTemplates/student').submittedBy,'manager');
 });
 test('admin approval requires recency, trusted identity confirmation, reason and rederived reference template',async()=>{
   const f=await fixture();await f.service.submit(f.claims,f.body);
+  f.store.get('faceTemplates/student').status='pending';
   const decision={studentUid:'student',status:'approved',identityConfirmed:true,reason:'Compared in person with school ID',requestId:f.body.requestId,referenceEmbedding:vector().map(n=>n*.5)};
   for(const patch of [{identityConfirmed:false},{reason:''},{requestId:'stale'},{referenceEmbedding:[]}])await assert.rejects(f.service.review(f.admin,{...decision,...patch}));
   await assert.rejects(f.service.review({...f.admin,auth_time:time/1000-301},decision),/password/);
@@ -64,13 +67,46 @@ test('admin approval requires recency, trusted identity confirmation, reason and
   assert.equal(f.store.get('faceEnrollmentReviews/audit').embedding,undefined);
   await assert.rejects(f.service.review(f.admin,decision),/already reviewed/);
 });
-test('decline preserves existing photo and permits a corrected resubmission',async()=>{
+test('ready templates reject repeat verification on the server but still allow suspension',async()=>{
+  const f=await fixture();await f.service.submit(f.claims,f.body);const before=f.writes.length,template=f.store.get('faceTemplates/student');
+  await assert.rejects(f.service.review(f.admin,{studentUid:'student',status:'approved',identityConfirmed:true,reason:'Try verification again',requestId:f.body.requestId,referenceEmbedding:vector()}),/already ready/);
+  assert.equal(f.writes.length,before);assert.equal(f.store.get('faceTemplates/student'),template);assert.equal(template.identityVerified,false);
+  await f.service.review(f.admin,{studentUid:'student',status:'declined',identityConfirmed:true,reason:'Reported registration issue',requestId:f.body.requestId});
+  assert.equal(f.store.get('faceTemplates/student').status,'declined');assert.equal(f.store.get('faceRegistrations/student').registered,true);
+});
+
+test('suspension preserves the photo and blocks student resubmission until an admin resolves it',async()=>{
   const f=await fixture();await f.service.submit(f.claims,f.body);
   await f.service.review(f.admin,{studentUid:'student',status:'declined',identityConfirmed:true,reason:'Photo does not match school record',requestId:f.body.requestId});
   assert.equal(f.store.get('faceRegistrations/student').registered,true);
-  await f.service.submit(f.claims,{...f.body,requestId:'22345678-1234-1234-1234-123456789012'});
-  assert.equal(f.store.get('faceTemplates/student').status,'pending');
+  await assert.rejects(f.service.submit(f.claims,{...f.body,requestId:'22345678-1234-1234-1234-123456789012'}),/suspended/);
+  await assert.rejects(f.service.submit(f.claims,f.body),/suspended/);
+  assert.equal(f.store.get('faceTemplates/student').status,'declined');
 });
+
+test('older pending enrollment finishes on explicit submission without a bulk migration or attendance write',async()=>{
+  const f=await fixture();await f.service.submit(f.claims,f.body);
+  const stored=f.store.get('faceTemplates/student');stored.status='pending';delete stored.enrollmentMode;delete stored.readyAt;
+  const before=f.writes.length;const read=await f.service.read(f.claims,{});assert.equal(read.template.status,'pending');assert.equal(f.writes.length,before,'reading must not migrate records');
+  const result=await f.service.submit(f.claims,f.body);assert.equal(result.template.status,'ready');assert.equal(result.template.identityVerified,false);assert.equal(f.writes.length,before+1);
+  assert.equal(f.store.get('faceTemplates/student').studentUid,'student');
+  assert.equal(f.writes.filter(write=>write.path.startsWith('faceEnrollmentReviews/')).length,0,'automatic registration does not invent admin review');
+});
+
+test('client cannot set identity approval or erase an admin suspension through automatic enrollment',async()=>{
+  const f=await fixture();await f.service.submit(f.claims,{...f.body,status:'approved',identityVerified:true,reviewerName:'Forged'});
+  const template=f.store.get('faceTemplates/student');assert.equal(template.status,'ready');assert.equal(template.identityVerified,false);assert.equal(template.reviewerName,undefined);
+  await f.service.review(f.admin,{studentUid:'student',status:'declined',identityConfirmed:true,reason:'Reported wrong person enrolled',requestId:f.body.requestId});
+  await assert.rejects(f.service.submit(f.claims,{...f.body,requestId:'22345678-1234-1234-1234-123456789012'}),/suspended/);
+  await f.service.review(f.admin,{studentUid:'student',status:'approved',identityConfirmed:true,reason:'Resolved against trusted school ID',requestId:f.body.requestId,referenceEmbedding:vector()});
+  assert.equal(f.store.get('faceTemplates/student').status,'approved');assert.equal((await f.service.read(f.claims,{})).template.identityVerified,true);
+});
+
+test('existing-photo auto enrollment preserves source, consent and lack of new liveness evidence',async()=>{
+  const f=await fixture();await f.service.submit(f.claims,{...f.body,source:'existing',clientChecksPassed:true});
+  const t=f.store.get('faceTemplates/student');assert.equal(t.status,'ready');assert.equal(t.source,'existing');assert.equal(t.clientChecksPassed,false);assert.equal(t.identityVerified,false);assert.equal(t.consentVersion,f.body.consent);
+});
+
 test('private reference access is scoped and fails clearly when backend bridge is unavailable',async()=>{
   const f=await fixture();let requested;
   f.service.reference=async(...args)=>{requested=args;return 'data:image/jpeg;base64,YWJj';};
@@ -116,13 +152,24 @@ test('Worker routes authenticate enrollment, bound descriptor payloads and retai
   const handle=handler({verify:async()=>claims,gateway:()=>f.db}),env={PRESENCE_DB:sql};
   const request=(body,route='/v1/face-enrollment',authorization='Bearer test')=>new Request('https://presence.test'+route,{method:'POST',headers:{'Content-Type':'application/json',Authorization:authorization},body:JSON.stringify(body)});
   assert.equal((await handle(request({...f.body,action:'submit'}),env)).status,200);
-  assert.equal(f.store.get('faceTemplates/student').status,'pending');
+  assert.equal(f.store.get('faceTemplates/student').status,'ready');
   assert.equal((await handle(request({action:'read'},'/v1/face-enrollment',''),env)).status,401);
   assert.equal((await handle(request({action:'invented'}),env)).status,400);
+  const before=f.writes.length;
+  for(const action of ['bulk-candidates','bulk-reference','bulk-submit'])assert.equal((await handle(request({action,studentUids:['student'],studentUid:'student',legacyMigration:true}),env)).status,400,'retired migration action is rejected');
+  assert.equal(f.writes.length,before,'retired actions must not mutate student data');
   assert.equal((await handle(request({padding:'x'.repeat(33000)}),env)).status,413);
   assert.equal((await handle(request({padding:'x'.repeat(4100)},'/v1/student/attendance-location'),env)).status,413);
   f.store.set('accountSessions/student',{sessionId:'another-device'});
   assert.equal((await handle(request({action:'read'}),env)).status,401);
+});
+
+test('retiring migration preserves existing ready templates and their historical metadata',async()=>{
+  const f=await fixture(),registration=f.store.get('faceRegistrations/student');
+  const migrated={studentUid:'student',driveFileId:f.body.fileId,model:f.body.model,embedding:vector(),status:'ready',source:'existing',migrationVersion:'legacy-face-v1',legacyConsentInferred:true,migratedBy:'manager',migratedAt:new Date(time)};
+  f.store.set('faceTemplates/student',migrated);const result=await f.service.read(f.claims,{});
+  assert.equal(result.template.status,'ready');assert.equal(result.template.migrationVersion,'legacy-face-v1');assert.equal(result.template.embedding,undefined);
+  assert.equal(f.store.get('faceTemplates/student'),migrated);assert.equal(f.store.get('faceRegistrations/student'),registration);assert.equal(f.writes.length,0);
 });
 
 test('Apps Script serves references only with backend secret, authorized UID and matching Drive ownership',()=>{
@@ -137,4 +184,19 @@ test('Apps Script serves references only with backend secret, authorized UID and
   for(const patch of [{faceReadSecret:'wrong'},{studentUid:'other'},{fileId:'different'}])assert.equal(run(patch).ok,false);
   context.DriveApp.getFileById=()=>({isTrashed:()=>true,getParents:()=>({hasNext:()=>false})});
   assert.equal(run({}).ok,false);
+});
+
+test('private-photo bridge distinguishes expired sign-in, access, Drive ownership and temporary failures without leaking raw errors',async()=>{
+  const {handler}=await import('../../workers/admin-api/src/index.js');
+  const cases=[['Invalid Firebase sign-in token.',401,/Sign-in verification expired/],['Unable to read face registration (403).',403,/Photo access was denied/],
+    ['Photo ownership mismatch.',409,/Drive folder/],['Registered photo changed.',409,/registered photo changed/],['Unsupported reference image.',422,/unsupported format/],
+    ['Private server access required.',503,/configuration/],['secret-photo-url-and-student-data',503,/Could not open this saved photo/]];
+  for(const [error,status,message] of cases) {
+    const f=await fixture();f.store.set('accountSessions/student',{sessionId:'active'});
+    const claims={...f.claims,presenceSession:'active'};
+    const handle=handler({verify:async()=>claims,gateway:()=>f.db,fetcher:async()=>Response.json({ok:false,error})});
+    const result=await handle(new Request('https://presence.test/v1/face-enrollment',{method:'POST',headers:{Authorization:'Bearer test','Content-Type':'application/json'},body:JSON.stringify({action:'reference'})}),
+      {PRESENCE_DB:{prepare:()=>({bind(){return this;}}),batch:async()=>[{results:[{count:1}]},{results:[{count:1}]}]},FACE_PHOTO_SERVICE_URL:'https://script.google.com/macros/s/test/exec',FACE_REGISTRATION_SECRET:'configured'});
+    assert.equal(result.status,status);const body=await result.json();assert.match(body.error,message);assert.equal(body.error.includes('secret-photo-url'),false);assert.equal(f.writes.length,0);
+  }
 });

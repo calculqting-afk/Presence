@@ -62,7 +62,8 @@ export class AdminDashboard {
     this.sessionStorage = sessionStorage;
     this.loading = loading;
     this.scope = new ControllerScope();
-    this.recentLogin = new AdminRecentLogin({ getUser: () => auth.currentUser, document });
+    this.recentLogin = new AdminRecentLogin({ getUser: () => auth.currentUser, document, window:this.window,
+      getSubscriptions:()=>this.subscriptions,rebind:user=>this.restoreAdminPasswordSession(user) });
     this.can = this.can.bind(this);
     this.applyActionPermissions = this.applyActionPermissions.bind(this);
     this.listen = this.listen.bind(this);
@@ -793,7 +794,9 @@ export class AdminDashboard {
       if (activeView === "modify-students" && dashboard.selectedManagedStudentUid) dashboard.renderSelectedStudent();
     });
     dashboard.listen('faces', ["modify-students"], collection(db, "faceRegistrations"), snapshot => {
-      dashboard.faceRegistrationsByUid = new Map(snapshot.docs.map(item => [item.id, item.data()]));
+      const registrations=new Map(snapshot.docs.map(item => [item.id, item.data()]));
+      for(const [uid,previous] of dashboard.faceRegistrationsByUid||[]){const next=registrations.get(uid);if(previous.registered!==next?.registered||previous.driveFileId!==next?.driveFileId)dashboard.faceEnrollmentReview?.invalidate(uid,true);}
+      dashboard.faceRegistrationsByUid = registrations;
       dashboard.scheduleStudentsRender();
     });
     if (dashboard.can('adminProfile')) dashboard.listen('admin-profile', ["*"], doc(db, "adminProfiles", currentUser.uid), snapshot => {
@@ -1524,7 +1527,9 @@ export class AdminDashboard {
     };
   }
   async refreshD1Presence(guard = callback => callback) {
-    const sessions = await this.presenceClient.list(currentUser);
+    const user=auth.currentUser;
+    if(!user||user.uid!==currentUser?.uid)throw Error('Sign in again to refresh online status.');
+    const sessions = await this.presenceClient.list(user);
     guard(() => {
       const grouped = new Map();
       for (const session of sessions) grouped.set(session.studentUid, [session]);
@@ -1719,6 +1724,7 @@ export class AdminDashboard {
     const dashboard = this;
     if (!dashboard.can('resetFace')) return;
     if (!student || !dashboard.faceRegistrationsByUid.get(student.uid)?.registered) return false;
+    dashboard.faceEnrollmentReview?.invalidate(student.uid,true);
     try {
       await resetFacePhotoInDrive(student.uid, options);
       const registration = await waitForFaceRegistration(student.uid, false);

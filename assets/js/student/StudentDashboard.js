@@ -915,7 +915,7 @@ export class StudentDashboard {
     dashboard.faceConsentLabel.hidden = true;
     dashboard.retakeFaceButton.hidden = true;
     dashboard.faceGuidancePanel.hidden = false;
-    dashboard.setFaceGuidance("complete", "✓", "Face registration already complete", "To replace your photo, ask your administrator to reset your face registration.");
+    dashboard.setFaceGuidance("complete", "✓", "Face photo saved", "Choose Prepare / check face template to confirm consent and prepare your saved photo. No retake needed.");
     dashboard.startCameraButton.disabled = true;
     dashboard.startCameraButton.textContent = "Face registered";
     dashboard.captureFaceButton.disabled = true;
