@@ -1,4 +1,9 @@
 {
+  "1.8.40": [
+    "Face registration prepares your account-linked template automatically.",
+    "Cleaner face management with Refresh and faster reopening.",
+    "Improved admin session handling and clearer retry messages."
+  ],
   "1.8.39": [
     "Guided face registration with automatic photo capture and retake.",
     "Clearer movement, lighting and camera feedback.",

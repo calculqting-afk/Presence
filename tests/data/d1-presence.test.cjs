@@ -131,6 +131,22 @@ test('Worker rejects excess authenticated requests before constructing the Fireb
   const run=()=>handler({verify:async()=>({sub:'one'}),gateway:()=>{firebaseCalls++;throw Error('Do not call Firebase');}});
   const request=()=>new Request('https://worker.test/v1/session/status',{method:'POST',headers:{Authorization:'Bearer test','Content-Type':'application/json'},body:'{}'});
   for(let i=0;i<20;i++) assert.equal((await run()(request(),{PRESENCE_DB:f.sql})).status,503);
-  assert.equal((await run()(request(),{PRESENCE_DB:f.sql})).status,429);
+  const blocked=await run()(request(),{PRESENCE_DB:f.sql});assert.equal(blocked.status,429);
+  const body=await blocked.json();assert.ok(body.retryAfterSeconds>0&&body.retryAfterSeconds<=3600);assert.equal(blocked.headers.get('Retry-After'),String(body.retryAfterSeconds));
   assert.equal(firebaseCalls,20);
+});
+
+test('face viewing, saving and review have independent bounded budgets',async()=>{
+  const {consumeApiBudget}=await import('../../workers/admin-api/src/presence.js');const f=await budgetFixture();
+  f.database.exec(fs.readFileSync('workers/admin-api/migrations/0004_api_budgets.sql','utf8'));const path='/v1/face-enrollment',start=1800000000000;
+  for(let i=0;i<20;i++)for(const action of ['read','reference'])await consumeApiBudget(f.sql,'admin',path,start,action);
+  await assert.rejects(consumeApiBudget(f.sql,'admin',path,start,'reference'),e=>e.status===429&&e.retryAfterSeconds===60);
+  for(let i=0;i<20;i++)await consumeApiBudget(f.sql,'admin',path,start,'submit');
+  await assert.rejects(consumeApiBudget(f.sql,'admin',path,start,'submit'),e=>e.status===429);
+  for(let i=0;i<20;i++)await consumeApiBudget(f.sql,'admin',path,start,'review');
+  await assert.rejects(consumeApiBudget(f.sql,'admin',path,start,'review'),e=>e.status===429);
+  await consumeApiBudget(f.sql,'another-user',path,start,'reference');
+  for(let minute=1;minute<=5;minute++)for(let i=0;i<(minute===5?39:40);i++)await consumeApiBudget(f.sql,'admin',path,start+minute*60000,'read');
+  await assert.rejects(consumeApiBudget(f.sql,'admin',path,start+6*60000,'read'),e=>e.status===429&&e.retryAfterSeconds>60);
+  await consumeApiBudget(f.sql,'admin',path,start+3600000,'read');f.database.close();
 });

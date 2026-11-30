@@ -10,9 +10,10 @@ export function hasRecentAdminLogin(claims, now = Date.now()) {
 // The UI uses four minutes, leaving a minute for writes to reach the server.
 // Firestore Rules independently enforce five minutes using the signed token.
 export class AdminRecentLogin {
-  constructor({ getUser, document = globalThis.document, reauthenticate = reauthenticateWithCredential,
+  constructor({ getUser, document = globalThis.document, window = globalThis.window, getSubscriptions = () => undefined,
+    reauthenticate = reauthenticateWithCredential, rebind = user => DeviceSessionController.rebind(user),
     credential = EmailAuthProvider.credential, now = Date.now }) {
-    Object.assign(this, { getUser, document, reauthenticate, credential, now });
+    Object.assign(this, { getUser, document, window, getSubscriptions, reauthenticate, rebind, credential, now });
   }
   async require() {
     const user = this.getUser();
@@ -64,21 +65,31 @@ export class AdminRecentLogin {
         if (busy || !input.value) return;
         busy = true;
         buttons.forEach(button => { button.disabled = true; });
+        let finishSync,sessionReady;
         try {
           if (this.getUser()?.uid !== user.uid) throw Error('Session changed. Sign in again.');
+          const subscriptions=this.getSubscriptions();sessionReady=!subscriptions?.passwordSyncPaused;
+          finishSync=DeviceSessionController.pausePasswordSync(subscriptions,this.window);
           await this.reauthenticate(user, this.credential(user.email, input.value));
-          if (globalThis.document?.body?.hasAttribute('data-device-session-enabled')) await DeviceSessionController.rebind(user);
+          sessionReady=false;
+          if (this.document.body.hasAttribute?.('data-device-session-enabled')) await this.rebind(user);
           input.value = '';
-          const fresh = await user.getIdTokenResult(true);
-          if (this.getUser()?.uid !== user.uid || !hasRecentAdminLogin(fresh.claims, this.now())) throw Error('Sign in again before continuing.');
+          const renewed=this.getUser();
+          if(renewed?.uid!==user.uid)throw Error('Sign in again before continuing.');
+          const fresh = await renewed.getIdTokenResult(true);
+          if (this.getUser()?.uid !== user.uid || !hasRecentAdminLogin(fresh.claims, this.now())
+            || this.document.body.hasAttribute?.('data-device-session-enabled')&&!fresh.claims.presenceSession) throw Error('Sign in again before continuing.');
+          sessionReady=true;
           finish();
         } catch {
           input.value = '';
-          overlay.querySelector('[data-error]').textContent = 'Unable to confirm your password. Retry or cancel.';
+          overlay.querySelector('[data-error]').textContent = sessionReady===false
+            ? 'Password confirmed, but the session could not be restored. Retry or sign in again.'
+            : 'Unable to confirm your password. Retry or cancel.';
           busy = false;
           buttons.forEach(button => { button.disabled = false; });
           input.focus();
-        }
+        } finally {finishSync?.(sessionReady===true&&this.getUser()?.uid===user.uid);}
       });
       this.document.addEventListener('keydown', keyboard, true);
       this.document.body.append(overlay);

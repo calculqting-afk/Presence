@@ -34,6 +34,14 @@ test('session calls reuse SDK-managed tokens without weakening the reset default
   assert.deepEqual(refreshes,[false,true]);
 });
 
+test('API preserves bounded server retry timing only for rate-limit responses',async()=>{
+  const {PasswordResetApi}=await import('../../assets/js/controllers/accounts/PasswordResetApi.js');const user={getIdToken:async()=> 'test-token'};
+  const api=new PasswordResetApi({fetcher:async()=>Response.json({error:'Wait',retryAfterSeconds:125},{status:429})});
+  await assert.rejects(api.call('/v1/face-enrollment',user,{}),e=>e.status===429&&e.retryAfterSeconds===125);
+  const denied=new PasswordResetApi({fetcher:async()=>Response.json({error:'Denied',retryAfterSeconds:125},{status:403})});
+  await assert.rejects(denied.call('/v1/face-enrollment',user,{}),e=>e.status===403&&e.retryAfterSeconds===undefined);
+});
+
 test('Firebase gateway keeps the runtime fetch receiver for server requests', async()=>{
   const { FirebaseGateway } = await import('../../workers/admin-api/src/firebase.js');
   const originalFetch = globalThis.fetch;

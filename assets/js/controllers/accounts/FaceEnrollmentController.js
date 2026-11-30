@@ -40,7 +40,7 @@ export class FaceEnrollmentController {
         <video playsinline muted hidden></video>
         <div class="face-camera-guide" aria-hidden="true"><span class="face-camera-oval"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><circle class="face-ring-track" cx="50" cy="50" r="48"/><circle class="face-ring-fill" data-ring-fill cx="50" cy="50" r="48" pathLength="100" transform="rotate(-90 50 50)"/></svg></span><span data-guide-label>Place face in oval</span></div>
       </div>
-      <img alt="Registered face for review" hidden>
+      <img alt="Registered face photo" hidden>
       <div class="face-camera-progress" data-camera-progress hidden><span data-progress role="progressbar" aria-label="Camera check progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><strong data-progress-step>Fit your face in the oval</strong><b data-progress-percent>0%</b></span></div>
       <p class="face-enrollment-note" data-auto-hint hidden>Photo capture is automatic. You can review or retake it before saving.</p>
       <div class="face-camera-feedback" data-camera-feedback hidden aria-label="Camera checks">
@@ -49,7 +49,7 @@ export class FaceEnrollmentController {
         <div><span>Live check</span><strong data-live>Follow the guide</strong></div>
       </div>
       <p data-status role="status" aria-live="polite"></p>
-      <p class="face-enrollment-note">Use even light and keep one face in view. Admin approval confirms identity.</p>
+      <p class="face-enrollment-note">Your face template is linked to your account. Registration does not independently verify identity.</p>
       <label class="face-enrollment-consent" data-consent-label><input type="checkbox" data-consent>I agree to create a face template linked to my student account.</label>
       </div><div class="face-enrollment-actions"><button class="primary-button" type="button" data-start>Start camera checks</button>
       <button class="primary-button" type="button" data-capture hidden disabled>Capture photo</button>
@@ -64,30 +64,44 @@ export class FaceEnrollmentController {
     dialog.showModal();return this.generation;
   }
   async open({existing=false}={}) {
-    const generation=this.mount(existing?'Prepare registered face':'Register your face');
+    const generation=this.mount(existing?'Prepare your saved photo':'Register your face');
     const start=this.dialog.querySelector('[data-start]');start.disabled=true;
-    start.textContent=existing?'Prepare existing photo':'Start camera checks';
+    start.textContent=existing?'Confirm consent and prepare template':'Start camera checks';
     this.dialog.querySelector('[data-retake]').onclick=()=>void this.startCamera(generation);
     this.dialog.querySelector('[data-save]').onclick=()=>void this.save(generation);
-    start.onclick=()=>void (existing?this.prepareExisting(generation):this.startCamera(generation));
-    this.message(existing?'Your saved photo will be checked without replacing it. Approval remains separate.':'Follow the camera guide. Your photo is taken automatically when the checks pass.');
+    start.onclick=()=>void (existing?this.finishExisting(generation):this.startCamera(generation));
+    this.message(existing?'Confirm consent once to prepare your saved photo. No camera or new photo is needed.':'Follow the camera guide. Your photo is taken automatically when the checks pass.');
     try {
       const state=await this.api.call('read');
       if(!this.current(generation))return;
       this.registration=state;
       start.disabled=false;
       if(state.registered && !existing) {
-        start.textContent='Prepare existing photo';
-        start.onclick=()=>void this.prepareExisting(generation);
-        this.message('A photo is already registered. Prepare that saved photo without replacing it.');
+        start.textContent='Confirm consent and prepare template';
+        start.onclick=()=>void this.finishExisting(generation);
+        this.message('Your photo is saved. Confirm consent once to prepare its template. No retake needed.');
       }
-      if(state.template && ['pending','approved'].includes(state.template.status)) {
+      if(state.template?.status==='pending') {
+        start.textContent='Confirm consent and prepare template';
+        start.onclick=()=>void this.finishExisting(generation);
+        this.message('Confirm consent to finish preparing your saved photo. No retake needed.');
+      }
+      if(state.template?.status==='declined') {
         start.hidden=true;this.dialog.querySelector('[data-consent-label]').hidden=true;
-        this.message(state.template.status==='approved'?'Face template approved.':'Face template submitted. Waiting for administrator identity review.');
+        this.message('Face registration is suspended. Ask an administrator to reset it or resolve the exception.');
+      }
+      if(state.template && ['ready','approved'].includes(state.template.status)) {
+        start.hidden=true;this.dialog.querySelector('[data-consent-label]').hidden=true;
+        this.message(state.template.source==='existing'?'Face registered from your saved photo. Template ready; this photo does not prove past liveness.':'Face registered. Your account-linked template is ready.');
       }
     } catch(error) { if(this.current(generation)){start.disabled=true;this.message(error.message);} }
   }
   consent() { return this.dialog?.querySelector('[data-consent]').checked===true; }
+  async finishExisting(generation) {
+    if(!this.current(generation)||this.busy)return;
+    await this.prepareExisting(generation);
+    if(this.current(generation)&&this.source==='existing'&&this.embedding&&this.consent())await this.save(generation);
+  }
   async prepareExisting(generation) {
     if(!this.consent()){this.message('Please confirm consent first.');return;}
     if(this.busy)return;this.busy=true;
@@ -100,8 +114,8 @@ export class FaceEnrollmentController {
       this.photo=photo.image;this.embedding=embedding;this.fileId=photo.fileId;this.source='existing';this.requestId=crypto.randomUUID();
       const image=this.dialog.querySelector('img');image.src=photo.image;image.hidden=false;
       this.dialog.querySelector('[data-start]').hidden=true;
-      const save=this.dialog.querySelector('[data-save]');save.hidden=false;save.disabled=false;save.textContent='Submit for review';
-      this.message('Photo quality checked. Submit it for administrator identity review. A saved photo cannot prove past liveness.');
+      const save=this.dialog.querySelector('[data-save]');save.hidden=false;save.disabled=false;save.textContent='Register face';
+      this.message('Photo quality checked. Choose Register face to finish. A saved photo does not prove past liveness.');
     } catch(error){if(this.current(generation))this.message(error.message);}
     finally {if(this.current(generation))this.busy=false;}
   }
@@ -250,7 +264,7 @@ export class FaceEnrollmentController {
       this.dialog.querySelector('[data-capture]').hidden=true;
       const save=this.dialog.querySelector('[data-save]');save.hidden=false;save.disabled=false;save.textContent='Use photo';
       this.dialog.querySelector('[data-retake]').hidden=false;
-      this.busy=false;this.message('Photo captured. Choose Use photo to submit for admin review, or Retake.');
+      this.busy=false;this.message('Photo captured. Choose Use photo to finish registration, or Retake.');
     } catch(error){if(this.current(generation)&&cameraGeneration===this.cameraGeneration)this.cameraRetry(error.message);}
     finally{if(canvas){canvas.width=0;canvas.height=0;}if(this.current(generation)&&cameraGeneration===this.cameraGeneration)this.busy=false;}
   }
@@ -278,13 +292,18 @@ export class FaceEnrollmentController {
           this.dialog.querySelector('img').src=reference.image;
         }
       }
-      await this.api.call('submit',{model:FACE_MODEL,consent:FACE_CONSENT,embedding:this.embedding,fileId:this.fileId,
+      const result=await this.api.call('submit',{model:FACE_MODEL,consent:FACE_CONSENT,embedding:this.embedding,fileId:this.fileId,
         source:this.source,clientChecksPassed:this.source==='live',requestId:this.requestId});
       if(!this.current(generation))return;
+      if(!['ready','approved'].includes(result?.template?.status)) {
+        this.dialog.querySelector('[data-save]').hidden=true;this.dialog.querySelector('[data-retake]').hidden=true;
+        this.embedding=null;this.photo=null;
+        this.message('Your template was saved, but automatic registration is not active on the server yet. Reopen Face Registration after the backend is updated.');return;
+      }
       this.dialog.querySelector('[data-save]').hidden=true;this.dialog.querySelector('[data-retake]').hidden=true;
       this.dialog.querySelector('[data-consent-label]').hidden=true;
-      this.message('Submitted. Waiting for administrator identity review.');
-      this.embedding=null;this.photo=null;this.notify('Face template submitted','Your identity review is pending.');
+      this.message(this.source==='existing'?'Face registered from your saved photo. Template ready; no new liveness check was performed.':'Face registered. Your account-linked template is ready.');
+      this.embedding=null;this.photo=null;this.notify('Face registered','Your account-linked face template is ready.');
     } catch(error){if(this.current(generation)){this.message(error.message);this.dialog.querySelector('[data-save]').disabled=false;}}
     finally{if(this.current(generation))this.busy=false;}
   }

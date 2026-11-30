@@ -4,10 +4,13 @@ import { ResetService, isSuperAuthority } from './service.js';
 export const PRESENCE_TTL_MS = 11 * 60 * 1000;
 
 /** Consume a shared D1 budget before any Firebase reads, including denied attempts. */
-export async function consumeApiBudget(sql, uid, path, now = Date.now()) {
+export async function consumeApiBudget(sql, uid, path, now = Date.now(), action) {
   if (path === '/v1/presence/heartbeat') return; // Already D1-only and write-coalesced.
   if (!sql) throw new SafeError(503, 'Request protection is unavailable. Please retry later.');
   const [group, minute, hour] = path.startsWith('/v1/session/') ? ['session', 20, 120]
+    : path === '/v1/face-enrollment'&&['read','reference'].includes(action) ? ['face-view', 40, 240]
+    : path === '/v1/face-enrollment'&&action==='submit' ? ['face-save', 20, 120]
+    : path === '/v1/face-enrollment'&&action==='review' ? ['face-review', 20, 120]
     : path === '/v1/face-enrollment' ? ['face-enrollment', 20, 120]
     : path === '/v1/directory/sync' ? ['directory-sync', 10, 60]
       : path === '/v1/student/attendance-location' ? ['location', 20, 120]
@@ -26,7 +29,11 @@ export async function consumeApiBudget(sql, uid, path, now = Date.now()) {
       WHERE api_budgets.window_start!=excluded.window_start OR api_budgets.count < ?5
       RETURNING count`).bind(uid, group + ':' + duration, start, start + duration, limit);
   }));
-  if (results.some(result => !result.results?.length)) throw new SafeError(429, 'Too many requests. Please wait before trying again.');
+  const blocked=windows.filter((_,index)=>!results[index]?.results?.length);
+  if(blocked.length) {
+    const retryAfterSeconds=Math.max(...blocked.map(([duration])=>Math.ceil(((Math.floor(now/duration)+1)*duration-now)/1000)));
+    throw Object.assign(new SafeError(429,'Too many requests. Please wait before trying again.'),{retryAfterSeconds});
+  }
 }
 
 /** D1 owns ephemeral online status; Firestore continues to own device authority. */
