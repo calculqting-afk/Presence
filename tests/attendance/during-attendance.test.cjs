@@ -128,3 +128,7 @@ test('During push milestones target checked-in students only and stop on confirm
  await f.service.confirm(f.student,body);assert.equal(eligible(student,event,f.store.get('attendance/student_event'),'during-open',f.now()),false);
  const revision=revisionData(event);event.duringAttendance={...event.duringAttendance,enabled:false};assert.notEqual(revisionData(event),revision);assert.equal(milestones(event,f.now()).some(item=>item.kind==='during-open'),false);
 });
+
+test('retiring face scanning leaves phone During confirmation available for historical face check-ins',async()=>{
+  const f=await fixture(),body=await f.enable(),before=f.store.get('attendance/student_event');before.recordSource='admin-face';const checkedInAt=structuredClone(before.checkedInAt);await f.service.confirm(f.student,body);const saved=f.store.get('attendance/student_event');assert.equal(saved.recordSource,'admin-face');assert.deepEqual(saved.checkedInAt,checkedInAt);assert.equal(saved.arrivalStatus,'late');assert.equal(saved.status,'checked-in');assert.ok(saved.duringAttendance.confirmedAt);
+});

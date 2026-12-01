@@ -9,8 +9,6 @@ export async function consumeApiBudget(sql, uid, path, now = Date.now(), action)
   if (!sql) throw new SafeError(503, 'Request protection is unavailable. Please retry later.');
   const [group, minute, hour] = path.startsWith('/v1/session/') ? ['session', 20, 120]
     : path === '/v1/face-enrollment'&&['read','reference'].includes(action) ? ['face-view', 40, 240]
-    : path === '/v1/face-enrollment'&&action==='submit' ? ['face-save', 20, 120]
-    : path === '/v1/face-enrollment'&&action==='review' ? ['face-review', 20, 120]
     : path === '/v1/face-enrollment' ? ['face-enrollment', 20, 120]
     : path === '/v1/directory/sync' ? ['directory-sync', 10, 60]
       : path === '/v1/student/attendance-location' ? ['location', 20, 120]

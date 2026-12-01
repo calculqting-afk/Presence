@@ -548,3 +548,9 @@ test('a retained QR still expires normally while Retry is pending and cannot be 
     await f.controller.download();assert.match(f.controller.field('[data-qr-status]').textContent,/expired/);
   }finally{Date.now=originalNow;f.controller.dispose();}
 });
+
+test('QR checkout completes a historical face-scanned check-in without changing its original source or During confirmation',async()=>{
+  const f=await fixture(),event=f.store.get('events/morning'),checkedInAt=new Date(+event.openAt+60000),during={checkpointId:'legacy',confirmedAt:new Date(+event.openAt+120000),method:'admin-face',confirmedBy:'former-scanner'};
+  f.store.set('attendance/student_morning',{studentUid:'student',eventId:'morning',eventDate:event.date,status:'checked-in',arrivalStatus:'late',checkedInAt,recordSource:'admin-face',duringAttendance:during});
+  f.advance(3600000);const qr=await f.issue(),preview=await f.preview(qr.token,'out');await f.confirm(preview.confirmation,'out');const saved=f.store.get('attendance/student_morning');assert.equal(saved.status,'completed');assert.equal(saved.recordSource,'admin-face');assert.equal(saved.arrivalStatus,'late');assert.deepEqual(saved.checkedInAt,checkedInAt);assert.deepEqual(saved.duringAttendance,during);assert.ok(saved.checkedOutAt);assert.equal(saved.qrCheckedOutBy,'admin');
+});

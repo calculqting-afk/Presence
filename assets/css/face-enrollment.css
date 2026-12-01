@@ -26,20 +26,11 @@
 .face-review-student { margin:0 0 14px; font-size:1.1rem; font-weight:700; overflow-wrap:anywhere; }
 .face-review-badge { display:inline-block; padding:6px 10px; border-radius:20px; font-size:.8rem; font-weight:700; background:#eaf2ff; color:#164888; }
 .face-review-badge[data-state="ready"] { background:#dcfce7; color:#166534; }
-.face-review-badge[data-state="suspended"] { background:#fee2e2; color:#991b1b; }
 .face-enrollment-review [data-status] { min-height:0; margin:14px 0 6px; font-size:.95rem; line-height:1.5; }
 .face-enrollment-review .face-enrollment-note { margin:8px 0; }
-.face-review-exceptions { margin-top:22px; padding:16px; border:1px solid var(--line,#334660); border-radius:12px; }
-.face-review-exceptions summary { cursor:pointer; font-weight:600; font-size:.95rem; }
-.face-review-exceptions[open] summary { margin-bottom:14px; }
-.face-review-exceptions label { font-size:.9rem; }
-.face-review-exceptions textarea { box-sizing:border-box; margin-top:8px; padding:12px; border:1px solid var(--line,#334660); border-radius:10px; font:inherit; }
-.face-review-danger { color:#b42318; border-color:#e4a8a2; }
 .face-review-footer { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; padding:16px 24px; border-top:1px solid var(--line,#334660); flex-shrink:0; }
 .face-review-footer [data-freshness] { flex:1 1 150px; align-self:center; margin:0; font-size:.75rem; }
 [data-theme="dark"] .face-review-badge[data-state="ready"] { background:#173e35; color:#86efac; }
-[data-theme="dark"] .face-review-badge[data-state="suspended"] { background:#462a35; color:#fca5a5; }
-[data-theme="dark"] .face-review-danger { color:#fca5a5; border-color:#87505b; }
 @media(max-width:540px) {
   .face-enrollment-review > header,.face-review-footer { padding:16px; }
   .face-review-content { padding:16px; }

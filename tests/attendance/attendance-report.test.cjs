@@ -462,3 +462,8 @@ test('Present report filter matches on-time saved check-ins independently of com
  delete records[0].arrivalStatus;assert.equal(snapshot(service,records,{filters:{status:'present'}}).rows.length,0);
  records[0].arrivalStatus='present';records[0].checkedInAt=null;assert.equal(snapshot(service,records,{filters:{status:'present'}}).rows.length,0);
 });
+
+test('historical face attendance still counts in reports and is not projected as absent after scanner retirement',async()=>{
+  const service=await serviceAt(),record={...checkIn,status:'completed',recordSource:'admin-face',checkedOutAt:stamp('2026-10-17T03:00:00Z'),duringAttendance:{method:'admin-face',confirmedAt:stamp('2026-10-17T01:00:00Z')}};
+  const result=snapshot(service,[record]),row=result.rows.find(item=>item.studentUid==='a');assert.equal(row.status,'completed');assert.equal(row.arrival,'Late');assert.equal(result.totals.present,1);assert.equal(result.totals.completed,1);assert.equal(result.totals.late,1);
+});

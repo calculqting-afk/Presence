@@ -1,4 +1,9 @@
 {
+  "1.8.41": [
+    "Simpler photo registration with automatic capture and retake.",
+    "Photo viewing keeps Refresh, Retry and quick reopening.",
+    "Removed unused recognition templates; existing records stay preserved."
+  ],
   "1.8.40": [
     "Face registration prepares your account-linked template automatically.",
     "Cleaner face management with Refresh and faster reopening.",

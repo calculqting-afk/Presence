@@ -117,3 +117,8 @@ test('summary controller switches views, safely renders, filters and disposes li
   assert.equal(controller.result.counts.absent, 0); assert.match(root.querySelector('[data-summary-status]').textContent, /Waiting for server/);
   controller.dispose(); assert.equal(cleared, 1); assert.equal(root.handlers.size, 0);
 });
+
+test('historical face records retain completed totals and missed-checkout correction eligibility',async()=>{
+  const completed=attendance({status:'completed',recordSource:'admin-face',checkedOutAt:stamp('2026-10-25T10:30:00+08:00')});const full=await project([event()],[completed]);assert.equal(full.rows[0].label,'Completed');assert.equal(full.counts.present,1);assert.equal(full.counts.absent,0);
+  const partial=await project([event()],[attendance({status:'checked-in',recordSource:'admin-face'})]);assert.equal(partial.rows[0].canRequest,true);assert.equal(partial.rows[0].requestKind,'missed-checkout');assert.equal(partial.counts.absent,0);
+});
