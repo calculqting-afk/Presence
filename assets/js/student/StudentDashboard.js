@@ -79,11 +79,6 @@ export class StudentDashboard {
     this.lockFaceRegistration = this.lockFaceRegistration.bind(this);
     this.unlockFaceRegistration = this.unlockFaceRegistration.bind(this);
     this.setFaceGuidance = this.setFaceGuidance.bind(this);
-    this.clearFaceGuidanceTimers = this.clearFaceGuidanceTimers.bind(this);
-    this.updateFaceCaptureAvailability = this.updateFaceCaptureAvailability.bind(this);
-    this.beginFaceGuidance = this.beginFaceGuidance.bind(this);
-    this.retakeFacePhoto = this.retakeFacePhoto.bind(this);
-    this.captureFacePhoto = this.captureFacePhoto.bind(this);
     this.handleInitializePresenceFocus = this.handleInitializePresenceFocus.bind(this);
     this.handleInitializePresencePagehide = this.handleInitializePresencePagehide.bind(this);
     this.handleStudentProfileContentClick = this.handleStudentProfileContentClick.bind(this);
@@ -102,12 +97,9 @@ export class StudentDashboard {
     this.handleGeofenceErrorModalClick = this.handleGeofenceErrorModalClick.bind(this);
     this.handleStudentEventHistoryClick = this.handleStudentEventHistoryClick.bind(this);
     this.handleStudentAttendanceListClick = this.handleStudentAttendanceListClick.bind(this);
-    this.handleStartCameraButtonClick = this.handleStartCameraButtonClick.bind(this);
-    this.handleCaptureFaceButtonClick = this.handleCaptureFaceButtonClick.bind(this);
   }
   dispose() {
     this.presenceDisposed = true;
-    this.clearFaceGuidanceTimers();
     this.communityServiceModalController?.dispose?.();
     this.scope.dispose();
   }
@@ -350,33 +342,18 @@ export class StudentDashboard {
   wireFaceRegistrationActions() {
     const dashboard = this;
     dashboard.startCameraButton = dashboard.document.querySelector("#startCamera");
-    dashboard.captureFaceButton = dashboard.document.querySelector("#captureFace");
-    dashboard.retakeFaceButton = dashboard.document.querySelector("#retakeFace");
-    dashboard.cameraPreview = dashboard.document.querySelector("#cameraPreview");
-    dashboard.faceCapturePreview = dashboard.document.querySelector("#faceCapturePreview");
     dashboard.cameraPlaceholder = dashboard.document.querySelector("#cameraPlaceholder");
     dashboard.faceCameraBox = dashboard.document.querySelector("#faceCameraBox");
-    dashboard.faceRegistrationGuide = dashboard.document.querySelector("#faceRegistrationGuide");
     dashboard.faceGuidancePanel = dashboard.document.querySelector("#faceGuidancePanel");
     dashboard.faceGuidanceStep = dashboard.document.querySelector("#faceGuidanceStep");
     dashboard.faceGuidanceTitle = dashboard.document.querySelector("#faceGuidanceTitle");
     dashboard.faceGuidanceMessage = dashboard.document.querySelector("#faceGuidanceMessage");
-    dashboard.faceConsentLabel = dashboard.document.querySelector("#faceConsentLabel");
-    dashboard.faceRegistrationConsent = dashboard.document.querySelector("#faceRegistrationConsent");
     dashboard.faceEnrollment = new FaceEnrollmentController({document:dashboard.document,window:dashboard.window,
       getUser:()=>auth.currentUser || currentUser,
       upload:image=>uploadFacePhotoToDrive(image,dashboard.studentProfile),wait:waitForFaceRegistration,notify:showDashboardToast});
     dashboard.scope.addCleanup(()=>dashboard.faceEnrollment.dispose());
-    dashboard.captureFaceButton.hidden=true;
-    dashboard.faceConsentLabel.hidden=true;
-    dashboard.scope.listen(dashboard.document.querySelector('#prepareExistingFace'),'click',()=>void dashboard.faceEnrollment.open({existing:true}));
-    dashboard.faceGuidanceTimers = [];
-    dashboard.facePhotoCaptured = false;
     dashboard.faceAlreadyRegistered = false;
     dashboard.scope.listen(dashboard.startCameraButton, "click", () => void dashboard.faceEnrollment.open());
-    dashboard.scope.listen(dashboard.faceRegistrationConsent, "change", dashboard.updateFaceCaptureAvailability);
-    dashboard.scope.listen(dashboard.retakeFaceButton, "click", dashboard.retakeFacePhoto);
-    dashboard.scope.listen(dashboard.captureFaceButton, "click", dashboard.handleCaptureFaceButtonClick);
   }
   startSubscriptions() {
     const dashboard = this;
@@ -419,8 +396,6 @@ export class StudentDashboard {
       dashboard.renderProfile();
     });
     dashboard.listen('face', ["face", "profile", "events"], doc(db, "faceRegistrations", currentUser.uid), snapshot => {
-      const existingButton=dashboard.document.querySelector('#prepareExistingFace');
-      if (existingButton) existingButton.hidden=!snapshot.data()?.registered;
       if (snapshot.data()?.registered) {
         dashboard.document.querySelector("#faceStatus").textContent = "Registered";
         dashboard.document.querySelector("#faceStatus").className = "badge green";
@@ -903,108 +878,14 @@ export class StudentDashboard {
     dashboard.document.querySelector("#geofenceErrorMessage").textContent = message;
     dashboard.geofenceErrorModal.hidden = false;
   }
-  lockFaceRegistration() {
-    const dashboard = this;
-    dashboard.faceAlreadyRegistered = true;
-    dashboard.clearFaceGuidanceTimers();
-    if (sessionState.mediaStream) sessionState.mediaStream.getTracks().forEach(track => track.stop());
-    dashboard.cameraPreview.hidden = true;
-    dashboard.faceCapturePreview.hidden = true;
-    dashboard.cameraPlaceholder.hidden = false;
-    dashboard.faceRegistrationGuide.hidden = true;
-    dashboard.faceConsentLabel.hidden = true;
-    dashboard.retakeFaceButton.hidden = true;
-    dashboard.faceGuidancePanel.hidden = false;
-    dashboard.setFaceGuidance("complete", "✓", "Face photo saved", "Choose Prepare / check face template to confirm consent and prepare your saved photo. No retake needed.");
-    dashboard.startCameraButton.disabled = true;
-    dashboard.startCameraButton.textContent = "Face registered";
-    dashboard.captureFaceButton.disabled = true;
-    dashboard.captureFaceButton.textContent = "Face registered";
-  }
-  unlockFaceRegistration() {
-    const dashboard = this;
-    dashboard.faceAlreadyRegistered = false;
-    dashboard.facePhotoCaptured = false;
-    dashboard.clearFaceGuidanceTimers();
-    dashboard.cameraPreview.hidden = true;
-    dashboard.faceCapturePreview.hidden = true;
-    dashboard.cameraPlaceholder.hidden = false;
-    dashboard.faceRegistrationGuide.hidden = true;
-    dashboard.faceGuidancePanel.hidden = true;
-    dashboard.faceConsentLabel.hidden = true;
-    dashboard.faceRegistrationConsent.checked = false;
-    dashboard.retakeFaceButton.hidden = true;
-    dashboard.startCameraButton.disabled = false;
-    dashboard.startCameraButton.textContent = "Start camera";
-    dashboard.captureFaceButton.disabled = true;
-    dashboard.captureFaceButton.textContent = "Capture photo";
-    dashboard.faceCameraBox.dataset.guidance = "idle";
-  }
+  lockFaceRegistration(){this.faceAlreadyRegistered=true;this.cameraPlaceholder.hidden=false;this.faceGuidancePanel.hidden=false;this.setFaceGuidance('complete','✓','Photo registered','Your registration photo is saved. Ask an administrator to reset it if you need a replacement.');this.startCameraButton.disabled=true;this.startCameraButton.textContent='Photo registered';}
+  unlockFaceRegistration(){this.faceAlreadyRegistered=false;this.cameraPlaceholder.hidden=false;this.faceGuidancePanel.hidden=true;this.startCameraButton.disabled=false;this.startCameraButton.textContent='Start camera';this.faceCameraBox.dataset.guidance='idle';}
   setFaceGuidance(state, step, title, message) {
     const dashboard = this;
     dashboard.faceCameraBox.dataset.guidance = state;
     dashboard.faceGuidanceStep.textContent = step;
     dashboard.faceGuidanceTitle.textContent = title;
     dashboard.faceGuidanceMessage.textContent = message;
-  }
-  clearFaceGuidanceTimers() {
-    const dashboard = this;
-    (dashboard.faceGuidanceTimers || []).forEach(timer => dashboard.window.clearTimeout(timer));
-    dashboard.faceGuidanceTimers = [];
-  }
-  updateFaceCaptureAvailability() {
-    const dashboard = this;
-    const isReady = dashboard.faceCameraBox.dataset.guidance === "ready";
-    dashboard.captureFaceButton.disabled = !isReady || !dashboard.faceRegistrationConsent.checked;
-  }
-  beginFaceGuidance() {
-    const dashboard = this;
-    dashboard.clearFaceGuidanceTimers();
-    dashboard.facePhotoCaptured = false;
-    dashboard.faceCapturePreview.hidden = true;
-    dashboard.faceRegistrationGuide.hidden = false;
-    dashboard.faceGuidancePanel.hidden = false;
-    dashboard.faceConsentLabel.hidden = false;
-    dashboard.retakeFaceButton.hidden = true;
-    dashboard.captureFaceButton.textContent = "Capture photo";
-    dashboard.setFaceGuidance("positioning", "1", "Fit your face in the outline", "Center your full face, look directly at the camera, and use even lighting.");
-    dashboard.faceGuidanceTimers.push(dashboard.window.setTimeout(() => {
-      dashboard.setFaceGuidance("steady", "2", "Hold still…", "Keep your face inside the outline while we prepare your registration photo.");
-    }, 1600));
-    dashboard.faceGuidanceTimers.push(dashboard.window.setTimeout(() => {
-      dashboard.setFaceGuidance("ready", "3", "Steady — ready to capture", "Your face is positioned. Confirm consent, then capture your photo.");
-      dashboard.updateFaceCaptureAvailability();
-    }, 3600));
-  }
-  retakeFacePhoto() {
-    const dashboard = this;
-    dashboard.facePhotoCaptured = false;
-    dashboard.faceCapturePreview.hidden = true;
-    dashboard.cameraPreview.hidden = false;
-    dashboard.faceRegistrationGuide.hidden = false;
-    dashboard.retakeFaceButton.hidden = true;
-    dashboard.captureFaceButton.textContent = "Capture photo";
-    dashboard.setFaceGuidance("ready", "3", "Steady — ready to capture", "Check your position, then capture a new photo.");
-    dashboard.updateFaceCaptureAvailability();
-  }
-  captureFacePhoto() {
-    const dashboard = this;
-    const canvas = dashboard.document.createElement("canvas");
-    const sourceWidth = dashboard.cameraPreview.videoWidth || 640;
-    const sourceHeight = dashboard.cameraPreview.videoHeight || 480;
-    const scale = Math.min(1, 640 / sourceWidth);
-    canvas.width = Math.round(sourceWidth * scale);
-    canvas.height = Math.round(sourceHeight * scale);
-    canvas.getContext("2d").drawImage(dashboard.cameraPreview, 0, 0, canvas.width, canvas.height);
-    dashboard.faceCapturePreview.src = canvas.toDataURL("image/jpeg", .78);
-    dashboard.facePhotoCaptured = true;
-    dashboard.cameraPreview.hidden = true;
-    dashboard.faceCapturePreview.hidden = false;
-    dashboard.faceRegistrationGuide.hidden = true;
-    dashboard.retakeFaceButton.hidden = false;
-    dashboard.captureFaceButton.textContent = "Register face";
-    dashboard.captureFaceButton.disabled = false;
-    dashboard.setFaceGuidance("review", "4", "Review your photo", "If your face is clear and centered, register it. Otherwise, choose Retake.");
   }
   handleInitializePresenceFocus() {
     const dashboard = this;
@@ -1277,72 +1158,5 @@ export class StudentDashboard {
     const record = dashboard.attendance.find(item => item.id === button.dataset.checkOutAttendance);
     const event = dashboard.events.find(item => item.id === record?.eventId);
     await dashboard.attendanceController.checkOutAttendance(record, event, button);
-  }
-  async handleStartCameraButtonClick() {
-    const dashboard = this;
-    if (dashboard.faceAlreadyRegistered) return;
-    if (!dashboard.faceRegistrationConsent.checked) {
-      showDashboardToast("Consent required", "Please check the consent checkbox before starting the camera.");
-      dashboard.faceRegistrationConsent.focus();
-      return;
-    }
-    try {
-      sessionState.mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "user"
-        },
-        audio: false
-      });
-      dashboard.cameraPreview.srcObject = sessionState.mediaStream;
-      dashboard.cameraPreview.hidden = false;
-      dashboard.cameraPlaceholder.hidden = true;
-      await dashboard.cameraPreview.play();
-      dashboard.captureFaceButton.disabled = true;
-      dashboard.startCameraButton.disabled = true;
-      dashboard.startCameraButton.textContent = "Camera ready";
-      dashboard.beginFaceGuidance();
-    } catch {
-      dashboard.clearFaceGuidanceTimers();
-      dashboard.faceRegistrationGuide.hidden = true;
-      dashboard.faceGuidancePanel.hidden = true;
-      dashboard.faceCameraBox.dataset.guidance = "idle";
-      showDashboardToast("Camera permission needed", "Allow camera access to continue face registration.");
-    }
-  }
-  async handleCaptureFaceButtonClick() {
-    const dashboard = this;
-    if (!dashboard.facePhotoCaptured) {
-      if (!dashboard.faceRegistrationConsent.checked) return;
-      dashboard.captureFacePhoto();
-      return;
-    }
-    dashboard.captureFaceButton.disabled = true;
-    dashboard.captureFaceButton.textContent = "Saving securely…";
-    try {
-      await uploadFacePhotoToDrive(dashboard.faceCapturePreview.src, dashboard.studentProfile);
-    } catch (error) {
-      dashboard.captureFaceButton.disabled = false;
-      dashboard.captureFaceButton.textContent = "Register face";
-      showDashboardToast("Photo upload unavailable", "Check your connection, then try registering again.");
-      return;
-    }
-    const registration = await waitForFaceRegistration(currentUser.uid, true);
-    if (!registration) {
-      dashboard.captureFaceButton.disabled = false;
-      dashboard.captureFaceButton.textContent = "Register face";
-      showDashboardToast("Registration not confirmed", "The Drive upload did not finish. Please try again or contact your administrator.");
-      return;
-    }
-    dashboard.document.querySelector("#faceStatus").textContent = "Registered";
-    dashboard.document.querySelector("#faceStatus").className = "badge green";
-    dashboard.lockFaceRegistration();
-    createNotification({
-      recipientUid: currentUser.uid,
-      category: "face",
-      title: "Face registration confirmed",
-      message: "Your face registration is ready for future attendance check-ins.",
-      targetView: "face"
-    }).catch(() => {});
-    showDashboardToast("Face registered", "Registration status was saved successfully.");
   }
 }

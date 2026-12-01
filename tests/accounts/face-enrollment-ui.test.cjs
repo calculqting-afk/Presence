@@ -40,103 +40,22 @@ test('late camera permissions after closing stop the returned stream and never r
 });
 test('leaving registration or hiding the app clears captured biometric data and stops camera tracks',async()=>{
   let stopped=0;const f=await fixture();await f.controller.open();
-  f.controller.stream={getTracks:()=>[{stop:()=>stopped++}]};f.controller.photo='private';f.controller.embedding=[1,2];
+  f.controller.stream={getTracks:()=>[{stop:()=>stopped++}]};f.controller.photo='private';
   f.document.hidden=true;f.listeners.get('visibilitychange')();
-  assert.equal(stopped,1);assert.equal(f.controller.photo,null);assert.equal(f.controller.embedding,null);assert.equal(f.controller.dialog,null);assert.equal(f.listeners.size,0);
-});
-test('existing reference preparation uses only the saved photo, does not start camera and automatically registers the template',async()=>{
-  let media=0;const f=await fixture({getMedia:async()=>{media++;}});
-  await f.controller.open({existing:true});f.controller.dialog.querySelector('[data-consent]').checked=true;
-  await f.controller.prepareExisting(f.controller.generation);assert.equal(media,0);
-  assert.equal(f.controller.fileId,'reference_123');assert.equal(f.controller.source,'existing');
-  await f.controller.save(f.controller.generation);
-  const submit=f.calls.find(call=>call.action==='submit');assert.equal(submit.body.source,'existing');assert.equal(submit.body.clientChecksPassed,false);
-  assert.equal(submit.body.embedding.length,1024);assert.equal(f.controller.embedding,null);
-  assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Face registered/);f.controller.close();
-});
-test('failed template submission retries the same request without uploading or changing the stored photo',async()=>{
-  let attempts=0,uploads=0;const submits=[];
-  const f=await fixture({upload:async()=>uploads++,api:{call:async(action,body)=>{
-    if(action==='read')return {registered:true};if(action==='reference')return {image:'data:image/jpeg;base64,YWJj',fileId:'reference_123'};
-    if(action==='submit'){submits.push(body);if(++attempts===1)throw Error('connection interrupted');return {template:{status:'ready'}};}
-  }}});
-  await f.controller.open({existing:true});f.controller.dialog.querySelector('[data-consent]').checked=true;
-  await f.controller.prepareExisting(f.controller.generation);await f.controller.save(f.controller.generation);
-  assert.equal(f.controller.dialog.querySelector('[data-save]').disabled,false);
-  await f.controller.save(f.controller.generation);assert.equal(uploads,0);assert.equal(attempts,2);assert.equal(submits[0].requestId,submits[1].requestId);f.controller.close();
+  assert.equal(stopped,1);assert.equal(f.controller.photo,null);assert.equal(f.controller.dialog,null);assert.equal(f.listeners.size,0);
 });
 
-test('older pending enrollment offers one-time consent preparation while ready and verified templates require no approval',async()=>{
-  for(const status of ['pending','ready','approved','declined']) {
-    let media=0;const f=await fixture({getMedia:async()=>media++,api:{call:async()=>({registered:true,template:{status,source:'existing'}})}});
-    await f.controller.open({existing:true});const start=f.controller.dialog.querySelector('[data-start]');
-    assert.equal(media,0);assert.equal(start.hidden,status!=='pending');
-    if(status==='pending')assert.equal(start.textContent,'Confirm consent and prepare template');
-    if(status==='ready'||status==='approved')assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Face registered/);
-    if(status==='declined')assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/suspended/);
-    f.controller.close();
-  }
-});
 
-test('existing-photo consent action prepares and saves once without camera or photo upload',async()=>{
-  let cameras=0,uploads=0;
-  const f=await fixture({getMedia:async()=>cameras++,upload:async()=>uploads++});
-  await f.controller.open({existing:true});const start=f.controller.dialog.querySelector('[data-start]');
-  start.onclick();await new Promise(done=>setImmediate(done));assert.equal(f.calls.length,1,'unchecked consent reads no photo and writes no template');
-  f.controller.dialog.querySelector('[data-consent]').checked=true;start.onclick();await new Promise(done=>setImmediate(done));
-  const submits=f.calls.filter(call=>call.action==='submit');assert.equal(submits.length,1);
-  assert.equal(submits[0].body.source,'existing');assert.equal(submits[0].body.clientChecksPassed,false);assert.ok(submits[0].body.consent);
-  assert.equal(cameras,0);assert.equal(uploads,0);assert.equal(f.controller.embedding,null);
-  assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Template ready/);f.controller.close();
-});
 
-test('existing-photo one-step save failure offers retry using the same consent and request without a retake',async()=>{
-  let submits=0;const ids=[];const f=await fixture({api:{call:async(action,body)=>{
-    if(action==='read')return {registered:true};if(action==='reference')return {image:'data:image/jpeg;base64,YWJj',fileId:'reference_123'};
-    if(action==='submit'){ids.push(body.requestId);if(++submits===1)throw Error('Connection interrupted');return {template:{status:'ready'}};}
-  }}});
-  await f.controller.open({existing:true});f.controller.dialog.querySelector('[data-consent]').checked=true;
-  await f.controller.finishExisting(f.controller.generation);
-  assert.equal(f.controller.dialog.querySelector('[data-save]').disabled,false);
-  await f.controller.save(f.controller.generation);assert.equal(submits,2);assert.equal(ids[0],ids[1]);f.controller.close();
-});
 
-test('a legacy pending server response does not falsely report automatic registration as complete',async()=>{
-  const f=await fixture({api:{call:async action=>action==='read'?{registered:true}:action==='submit'?{template:{status:'pending'}}:{image:'data:image/jpeg;base64,YWJj',fileId:'reference_123'}}});
-  await f.controller.open({existing:true});f.controller.dialog.querySelector('[data-consent]').checked=true;
-  await f.controller.prepareExisting(f.controller.generation);await f.controller.save(f.controller.generation);
-  assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/not active on the server/);assert.equal(f.controller.embedding,null);f.controller.close();
-});
 
-test('admin existing-photo preparation requires consent but does not require a routine identity review',async()=>{
-  const Review=await load('FaceEnrollmentReviewController'),browser=dom();let template=null,submits=0,reviews=0;
-  const controller=new Review({...browser,getUser:()=>({uid:'manager'}),requireRecent:async()=>{},loadEngine:async()=>({reference:async()=>Array(1024).fill(.1)}),
-    api:{call:async(action,body)=>{
-      if(action==='read')return {registered:true,template};
-      if(action==='reference')return {image:'data:image/jpeg;base64,YWJj',fileId:'file'};
-      if(action==='submit'){assert.equal(body.source,'existing');submits++;template={status:'ready',requestId:body.requestId};return {template};}
-      if(action==='review')reviews++;
-    }}});
-  await controller.open({uid:'student',firstName:'Apollo',accountId:'123'});
-  await controller.prepare(controller.generation);assert.equal(submits,0);
-  controller.dialog.querySelector('[data-permission]').checked=true;await controller.prepare(controller.generation);
-  assert.equal(submits,1);assert.equal(reviews,0);assert.match(controller.dialog.querySelector('[data-status]').textContent,/Template ready/);
-  assert.equal(controller.dialog.querySelector('[data-prepare]').hidden,true);assert.equal(controller.dialog.querySelector('[data-decline]').hidden,false);controller.close();
-});
-test('late reference/model results cannot expose a student image after dialog close or account change',async()=>{
-  let resolve;const f=await fixture({loadEngine:()=>new Promise(done=>{resolve=done;})});
-  await f.controller.open({existing:true});f.controller.dialog.querySelector('[data-consent]').checked=true;
-  const preparing=f.controller.prepareExisting(f.controller.generation);await new Promise(done=>setImmediate(done));
-  f.controller.close();resolve({reference:async()=>{throw Error('must not process after close');}});await preparing;
-  assert.equal(f.controller.photo,null);assert.equal(f.controller.embedding,null);
-});
 test('camera rejection restores an actionable retry without exposing a capture/save shortcut',async()=>{
   const f=await fixture({getMedia:async()=>{throw Object.assign(Error('denied'),{name:'NotAllowedError'});}});
   await f.controller.open();f.controller.dialog.querySelector('[data-consent]').checked=true;
   await f.controller.startCamera(f.controller.generation);
   assert.equal(f.controller.dialog.querySelector('[data-start]').hidden,false);assert.equal(f.controller.stream,null);
   assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Allow camera/);
-  assert.equal(f.controller.embedding,null);assert.equal(f.calls.some(call=>call.action==='submit'),false);f.controller.close();
+  assert.equal(f.calls.some(call=>call.action==='submit'),false);f.controller.close();
 });
 
 test('selfie preview and encoded photo have matching orientation without a mirror control',async()=>{
@@ -174,7 +93,6 @@ test('low liveness does not block movement instructions or enable capture',async
   f.controller.challenge={step:2,update:value=>{assert.equal(value.ready,true,'movement quality must not require liveness or embedding');return {...value,ready:moved,message:'Turn your head slightly left.'};}};
   const generation=f.controller.generation,button=f.controller.dialog.querySelector('[data-capture]');
   await f.controller.loop(generation);assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Turn your head/);assert.equal(button.disabled,true);
-  assert.equal(options[0].embedding,false,'preview avoids computing the identity template');
   moved=true;await f.controller.loop(generation);assert.equal(f.controller.dialog.querySelector('[data-live]').textContent,'Not confirmed');assert.equal(button.disabled,true);
   score=.99;await f.controller.loop(generation);assert.ok(f.controller.photo);assert.equal(button.disabled,true);f.controller.close();
 });
@@ -189,11 +107,11 @@ test('a stalled live inference stops at the session deadline and discards a late
   assert.equal(f.timers.size,0);assert.equal(f.controller.dialog.querySelector('[data-capture]').hidden,true);assert.equal(f.calls.some(call=>call.action==='submit'),false);f.controller.close();
 });
 
-test('engine skips template generation for preview and restores it for capture and references',async()=>{
+test('camera checks never generate recognition descriptors',async()=>{
   const Engine=await load('FaceRecognitionEngine'),options=[];
   const engine=new Engine({detect:async(input,config)=>{options.push(config);return {face:[]};}});
   await engine.analyze('preview',{embedding:false,liveness:false});await engine.analyze('capture');
-  assert.equal(options[0].face.description.enabled,false);assert.equal(options[1].face.description.enabled,true);
+  assert.equal(options[0].face.description.enabled,false);assert.equal(options[1].face.description.enabled,false);
   assert.equal(options[0].face.antispoof.enabled,false);assert.equal(options[0].face.liveness.enabled,false);
   assert.equal(options[1].face.antispoof.enabled,true);assert.equal(options[1].face.liveness.enabled,true,'capture restores both liveness models');
 });
@@ -211,7 +129,7 @@ async function automaticFixture() {
   const face=()=>({box:[210,100,220,260],faceScore:.99,boxScore:.99,embedding:Array(1024).fill(.1),real:.99,live:.99,rotation:{angle:{yaw:0,pitch:0,roll:0}}});
   const state={now:10000,lighting:120,uploads:0,captures:0,stopped:0,faces:[face()],finalFaces:null};
   const engine={reference:async()=>Array(1024).fill(.1),analyze:async(input,options)=>{
-    if(options?.embedding===false)return {face:state.faces};
+    if(options)return {face:state.faces};
     state.captures++;if(state.deferCapture)return new Promise(resolve=>{state.resolveCapture=resolve;});
     return {face:state.finalFaces||state.faces};
   }};
@@ -230,7 +148,7 @@ test('automatic capture follows completed movement without a second countdown an
   assert.equal(f.state.captures,1);assert.equal(f.state.stopped,1);assert.equal(f.controller.stream,null);
   assert.equal(f.controller.dialog.querySelector('[data-save]').textContent,'Use photo');assert.equal(f.controller.dialog.querySelector('[data-retake]').hidden,false);
   assert.equal(f.state.uploads,0);assert.equal(f.calls.some(call=>call.action==='submit'),false);assert.equal(f.controller.busy,false);assert.equal(f.timers.size,0);
-  await f.controller.save(f.controller.generation);assert.equal(f.state.uploads,1);assert.equal(f.calls.filter(call=>call.action==='submit').length,1);f.controller.close();
+  await f.controller.save(f.controller.generation);assert.equal(f.state.uploads,1);assert.equal(f.calls.filter(call=>call.action==='submit').length,0);f.controller.close();
 });
 
 test('captured photo is mirrored exactly once before review and upload while inference stays unflipped',async()=>{
@@ -302,10 +220,10 @@ test('losing the face during a final still resets movement before camera checks 
   f.state.finalFaces=[f.face()];await f.advance();assert.equal(f.state.captures,1,'a new photo must wait for the movement challenge');f.controller.close();
 });
 
-test('Retake discards the automatic photo and descriptor without uploading',async()=>{
-  const f=await automaticFixture();await f.advance();await f.advance();await f.advance();const oldRequest=f.controller.requestId;
-  assert.ok(oldRequest);await f.controller.startCamera(f.controller.generation);await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(f.controller.photo,null);assert.equal(f.controller.embedding,null);assert.equal(f.controller.requestId,null);assert.equal(f.controller.dialog.querySelector('[data-save]').hidden,true);assert.equal(f.state.uploads,0);f.controller.close();
+test('Retake discards the automatic photo without uploading',async()=>{
+  const f=await automaticFixture();await f.advance();await f.advance();await f.advance();const oldPhoto=f.controller.photo;
+  assert.ok(oldPhoto);await f.controller.startCamera(f.controller.generation);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.controller.photo,null);assert.equal(f.controller.dialog.querySelector('[data-save]').hidden,true);assert.equal(f.state.uploads,0);f.controller.close();
 });
 
 test('side turn tolerates natural movement, pauses preserve steps, and forward return reuses the capture hold',async()=>{
@@ -351,7 +269,7 @@ test('pose, lighting and capture share one frame even if the live video changes 
   f.document.createElement=()=>{const canvas=originalCreate();const ctx=canvas.getContext();canvas.getContext=()=>({...ctx,drawImage:(...args)=>draws.push({canvas,source:args[0]})});return canvas;};
   const engine=f.controller.engine,originalAnalyze=engine.analyze;
   engine.analyze=async(input,options)=>{
-    if(options?.embedding===false){frame=input;assert.equal(frame.width,640);assert.equal(frame.height,480);const video=f.controller.dialog.querySelector('video');video.videoWidth=1280;video.videoHeight=720;}
+    if(options){frame=input;assert.equal(frame.width,640);assert.equal(frame.height,480);const video=f.controller.dialog.querySelector('video');video.videoWidth=1280;video.videoHeight=720;}
     else still=input;
     return originalAnalyze(input,options);
   };
@@ -361,30 +279,7 @@ test('pose, lighting and capture share one frame even if the live video changes 
   assert.equal(frame.width,0);assert.equal(still.width,0,'temporary camera buffers are released');f.controller.close();
 });
 
-for(const action of ['close','timeout'])test('automatic capture discards delayed still results after '+action,async()=>{
-  const f=await automaticFixture();f.state.deferCapture=true;const taking=f.advance();await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(f.state.captures,1);assert.equal(f.controller.busy,true);
-  if(action==='close')f.controller.close();else {const timer=f.timers.get(f.controller.captureTimer);assert.ok(timer);timer();}
-  f.state.resolveCapture({face:[f.face()]});await taking;
-  assert.equal(f.controller.photo,null);assert.equal(f.state.uploads,0);assert.equal(f.controller.busy,false);assert.equal(f.timers.size,0);f.controller.close();
-});
 
-for(const cancelled of [false,true])test('face review releases the native dialog for password confirmation and '+(cancelled?'restores review on cancellation':'saves after confirmation'),async()=>{
-  const Review=await load('FaceEnrollmentReviewController'),browser=dom();let controller,reviews=0,status='pending';
-  controller=new Review({...browser,getUser:()=>({uid:'manager'}),loadEngine:async()=>({reference:async()=>Array(1024).fill(.1)}),
-    requireRecent:async()=>{assert.equal(controller.dialog.open,false,'password overlay must not sit behind a native modal');if(cancelled)throw Error('Password confirmation cancelled');},
-    api:{call:async action=>{
-      if(action==='read')return {registered:true,template:{status,requestId:'request'}};
-      if(action==='reference')return {image:'data:image/jpeg;base64,YWJj',fileId:'file'};
-      if(action==='review'){assert.equal(controller.dialog.open,true);reviews++;status='approved';return {};}
-    }}});
-  await controller.open({uid:'student',firstName:'Apollo',accountId:'123'});
-  controller.dialog.querySelector('[data-confirm]').checked=true;controller.dialog.querySelector('[data-reason]').value='Compared with school reference';
-  await controller.review(controller.generation,'approved');
-  assert.equal(controller.dialog.open,true);assert.equal(reviews,cancelled?0:1);
-  if(cancelled)assert.match(controller.dialog.querySelector('[data-status]').textContent,/cancelled/);
-  controller.close();assert.equal(browser.listeners.size,0);
-});
 
 for(const blockedAction of ['read','reference'])test('face viewing Retry honours wait time after '+blockedAction+' without polling or writing',async()=>{
   const Review=await load('FaceEnrollmentReviewController'),browser=dom(),calls=[];let now=1000,blocked=true;
@@ -395,7 +290,7 @@ for(const blockedAction of ['read','reference'])test('face viewing Retry honours
   await controller.open({uid:'student',firstName:'Student',accountId:'123'});
   const retry=controller.dialog.querySelector('[data-retry]');assert.equal(retry.hidden,false);assert.equal(retry.disabled,true);assert.equal(retry.textContent,'Retry (120s)');
   const attempts=calls.length;retry.onclick();await new Promise(done=>setImmediate(done));assert.equal(calls.length,attempts);
-  assert.equal(controller.dialog.querySelector('[data-approve]').hidden,true);assert.equal(browser.timers.size,1);
+  assert.doesNotMatch(controller.dialog.innerHTML,/data-approve/);assert.equal(browser.timers.size,1);
   now+=120001;blocked=false;[...browser.timers.values()][0]();assert.equal(calls.length,attempts,'expiry changes UI only');assert.equal(retry.disabled,false);assert.equal(retry.textContent,'Retry');
   retry.onclick();retry.onclick();await new Promise(done=>setImmediate(done));assert.equal(calls.length,attempts+2,'one status and one photo request');
   assert.equal(controller.dialog.querySelector('img').hidden,false);assert.equal(retry.hidden,true);assert.equal(browser.timers.size,1,'only cache expiry remains');
@@ -421,53 +316,9 @@ test('face review offers manual Retry for a temporary photo failure without retr
   failed=false;retry.onclick();await new Promise(done=>setImmediate(done));assert.equal(references,2);assert.equal(retry.hidden,true);controller.dispose();
 });
 
-for(const action of ['submit','review'])test('face '+action+' cooldown does not block viewing or repeat a mutation early',async()=>{
-  const Review=await load('FaceEnrollmentReviewController'),browser=dom();let now=1000,writes=0,template=action==='review'?{status:'pending',requestId:'request'}:null;
-  const controller=new Review({...browser,now:()=>now,getUser:()=>({uid:'admin'}),requireRecent:async()=>{},loadEngine:async()=>({reference:async()=>Array(1024).fill(.1)}),api:{call:async requested=>{
-    if(requested==='read')return {registered:true,template};
-    if(requested==='reference')return {image:'data:image/jpeg;base64,YWJj',fileId:'photo'};
-    assert.equal(requested,action);if(++writes===1)throw Object.assign(Error('Limited'),{status:429,retryAfterSeconds:120});
-    template={status:action==='review'?'approved':'ready',requestId:'request'};return {template};
-  }}});
-  await controller.open({uid:'student'});controller.dialog.querySelector('[data-permission]').checked=true;controller.dialog.querySelector('[data-confirm]').checked=true;controller.dialog.querySelector('[data-reason]').value='Checked school reference';
-  const perform=()=>action==='submit'?controller.prepare(controller.generation):controller.review(controller.generation,'approved');
-  await perform();assert.equal(writes,1);assert.match(controller.dialog.querySelector('[data-status]').textContent,/120 seconds/);
-  await perform();assert.equal(writes,1);await controller.load(controller.generation);assert.equal(controller.dialog.querySelector('img').hidden,false);
-  now+=120001;assert.equal(writes,1,'elapsed wait never triggers a write');await perform();assert.equal(writes,2);controller.dispose();
-});
 
-for(const status of ['ready','approved'])test('completed '+status+' template hides repeat verification while retaining suspension',async()=>{
-  const Review=await load('FaceEnrollmentReviewController'),browser=dom();let writes=0,models=0,passwords=0;
-  const controller=new Review({...browser,getUser:()=>({uid:'admin'}),requireRecent:async()=>passwords++,loadEngine:async()=>{models++;return {};},api:{call:async action=>{
-    if(action==='read')return {registered:true,template:{status,requestId:'request'}};
-    if(action==='reference')return {image:'data:image/jpeg;base64,YWJj',fileId:'photo'};writes++;return {};
-  }}});
-  await controller.open({uid:'student'});
-  assert.equal(controller.dialog.querySelector('[data-approve]').hidden,true);assert.equal(controller.dialog.querySelector('[data-prepare]').hidden,true);
-  assert.equal(controller.dialog.querySelector('[data-decline]').hidden,false);
-  assert.equal(controller.dialog.querySelector('[data-exceptions]').open,false);
-  assert.equal(controller.dialog.querySelector('[data-badge]').textContent,'Template ready');
-  await controller.review(controller.generation,'approved');assert.equal(writes,0);assert.equal(models,0);assert.equal(passwords,0);
-  assert.match(controller.dialog.querySelector('[data-status]').textContent,/Further verification is not required/);controller.dispose();
-});
 
-test('Alt+Tab preserves face management modal, entered reason and confirmation without extra reads',async()=>{
-  const Review=await load('FaceEnrollmentReviewController'),browser=dom();let reads=0;
-  const controller=new Review({...browser,getUser:()=>({uid:'admin'}),api:{call:async action=>{reads++;return action==='read'?{registered:true,template:{status:'ready'}}:{image:'data:image/jpeg;base64,YWJj',fileId:'photo'};}}});
-  await controller.open({uid:'student'});const dialog=controller.dialog;
-  dialog.querySelector('[data-reason]').value='Reported registration issue';dialog.querySelector('[data-confirm]').checked=true;
-  browser.document.hidden=true;browser.listeners.get('visibilitychange')?.();browser.document.hidden=false;browser.listeners.get('visibilitychange')?.();
-  assert.equal(controller.dialog,dialog);assert.equal(dialog.open,true);assert.equal(dialog.querySelector('[data-reason]').value,'Reported registration issue');assert.equal(dialog.querySelector('[data-confirm]').checked,true);assert.equal(reads,2);
-  controller.close();assert.equal(controller.dialog,null);assert.equal(controller.photo,null);assert.equal(browser.timers.size,1,'short-lived cache survives closing');controller.dispose();assert.equal(browser.timers.size,0);
-});
 
-test('registration management uses an internal scroll area and keeps closing available outside the issue form',async()=>{
-  const Review=await load('FaceEnrollmentReviewController'),browser=dom();
-  const controller=new Review({...browser,getUser:()=>({uid:'admin'}),api:{call:async action=>action==='read'?{registered:true,template:{status:'ready'}}:{image:'data:image/jpeg;base64,YWJj',fileId:'photo'}}});
-  await controller.open({uid:'student'});assert.match(controller.dialog.className,/face-enrollment-review/);
-  assert.match(controller.dialog.innerHTML,/face-review-content/);assert.match(controller.dialog.innerHTML,/face-review-footer/);
-  controller.dialog.querySelector('[data-done]').onclick();assert.equal(controller.dialog,null);
-});
 
 async function reviewCacheFixture(overrides={}) {
   const Review=await load('FaceEnrollmentReviewController'),browser=dom(),calls=[];let now=1000,actor='admin',template={status:'ready',requestId:'request'};
@@ -500,26 +351,23 @@ test('account changes and logout discard cached face photos and invalidate in-fl
   await f.controller.open({uid:'student'});assert.equal(f.calls.length,6);f.controller.dispose();
 });
 
-test('preparation and suspension invalidate cached display and refresh after successful saving',async()=>{
-  const f=await reviewCacheFixture();f.setTemplate(null);await f.controller.open({uid:'student'});
-  f.controller.dialog.querySelector('[data-permission]').checked=true;await f.controller.prepare(f.controller.generation);
-  assert.equal(f.calls.filter(c=>c.action==='submit').length,1);assert.equal(f.calls.filter(c=>c.action==='read').length,2);
-  f.controller.dialog.querySelector('[data-confirm]').checked=true;f.controller.dialog.querySelector('[data-reason]').value='Reported incorrect photo';
-  await f.controller.review(f.controller.generation,'declined');assert.equal(f.calls.filter(c=>c.action==='review').length,1);assert.equal(f.calls.filter(c=>c.action==='read').length,3);
-  const count=f.calls.length;f.controller.close();await f.controller.open({uid:'student'});assert.equal(f.calls.length,count);assert.equal(f.controller.template.status,'declined');f.controller.dispose();
-});
 
-test('uncertain saves and reset invalidation cannot reuse a cached registration',async()=>{
-  const f=await reviewCacheFixture();await f.controller.open({uid:'student'});
-  const original=f.controller.api.call;f.controller.api.call=async(action,body)=>{if(action==='review')throw Error('Connection interrupted');return original(action,body);};
-  f.controller.dialog.querySelector('[data-confirm]').checked=true;f.controller.dialog.querySelector('[data-reason]').value='Reported incorrect photo';
-  await f.controller.review(f.controller.generation,'declined');assert.equal(f.controller.cache.size,0);
-  f.controller.close();await f.controller.open({uid:'student'});assert.equal(f.calls.filter(c=>c.action==='read').length,2);
-  f.controller.invalidate('student',true);assert.equal(f.controller.dialog,null);assert.equal(f.controller.cache.size,0);f.controller.dispose();
-});
 
 test('a changed photo between status and reference requests is never cached',async()=>{
   const f=await reviewCacheFixture({api:{call:async action=>action==='read'?{registered:true,fileId:'old-photo',template:{status:'ready'}}:{image:'data:image/jpeg;base64,YWJj',fileId:'new-photo'}}});
   await f.controller.open({uid:'student'});assert.equal(f.controller.cache.size,0);assert.equal(f.controller.dialog.querySelector('img').hidden,true);
   assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/photo changed/);f.controller.dispose();
+});
+
+test('photo-only registration retries uncertain uploads by rechecking registration instead of uploading again',async()=>{
+  let registered=false,uploads=0,notifications=0;const f=await fixture({api:{call:async action=>{assert.equal(action,'read');return {registered};}},upload:async()=>{uploads++;registered=true;},wait:async()=>null,notify:()=>notifications++});await f.controller.open();f.controller.photo='data:image/jpeg;base64,YWJj';f.controller.dialog.querySelector('[data-consent]').checked=true;await f.controller.save(f.controller.generation);assert.equal(uploads,1);assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/confirmation is pending/);assert.equal(notifications,0);await f.controller.save(f.controller.generation);assert.equal(uploads,1);assert.equal(notifications,1);assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/Photo registered/);f.controller.close();
+});
+test('photo-only saving requires consent and ignores a status response after the dialog closes',async()=>{
+  let uploads=0,resolve;const f=await fixture({upload:async()=>uploads++});await f.controller.open();f.controller.photo='private';await f.controller.save(f.controller.generation);assert.equal(uploads,0);f.controller.dialog.querySelector('[data-consent]').checked=true;f.controller.api={call:()=>new Promise(done=>resolve=done)};const saving=f.controller.save(f.controller.generation);f.controller.close();resolve({registered:false});await saving;assert.equal(uploads,0);
+});
+test('registered photo status never offers template preparation even when an old backend returns template metadata',async()=>{
+  const f=await fixture({api:{call:async()=>({registered:true,template:{status:'declined'}})}});await f.controller.open();assert.equal(f.controller.dialog.querySelector('[data-start]').hidden,true);assert.match(f.controller.dialog.querySelector('[data-status]').textContent,/already registered/);assert.doesNotMatch(f.controller.dialog.innerHTML,/face template|data-prepare|data-approve|data-decline/);f.controller.close();
+});
+test('admin photo viewing has no recognition preparation, approval, suspension or model loading',async()=>{
+  const Review=await load('FaceEnrollmentReviewController'),browser=dom(),calls=[];const controller=new Review({...browser,getUser:()=>({uid:'admin'}),api:{call:async action=>{calls.push(action);return action==='read'?{registered:true,fileId:'photo'}:{image:'data:image/jpeg;base64,YWJj',fileId:'photo'};}}});await controller.open({uid:'student'});assert.equal(controller.dialog.querySelector('[data-badge]').textContent,'Photo registered');assert.doesNotMatch(controller.dialog.innerHTML,/data-prepare|data-approve|data-decline|data-reason/);assert.deepEqual(calls,['read','reference']);controller.dispose();
 });

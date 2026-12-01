@@ -1,4 +1,4 @@
-import { FACE_MODEL, FACE_CONSENT, assessFace, FaceCaptureChallenge } from '../../core/accounts/FaceEnrollmentPolicy.js';
+import { assessFace, FaceCaptureChallenge } from '../../core/accounts/FaceEnrollmentPolicy.js';
 import { FaceEnrollmentApi } from './FaceEnrollmentApi.js';
 import { FaceRecognitionEngine } from './FaceRecognitionEngine.js';
 import { cameraLighting, assessAlignment, assessCaptureAngle } from '../../core/accounts/FaceCameraQuality.js';
@@ -49,8 +49,8 @@ export class FaceEnrollmentController {
         <div><span>Live check</span><strong data-live>Follow the guide</strong></div>
       </div>
       <p data-status role="status" aria-live="polite"></p>
-      <p class="face-enrollment-note">Your face template is linked to your account. Registration does not independently verify identity.</p>
-      <label class="face-enrollment-consent" data-consent-label><input type="checkbox" data-consent>I agree to create a face template linked to my student account.</label>
+      <p class="face-enrollment-note">Your registration photo is linked to your student account. A saved photo does not independently verify identity.</p>
+      <label class="face-enrollment-consent" data-consent-label><input type="checkbox" data-consent>I consent to storing this registration photo linked to my student account.</label>
       </div><div class="face-enrollment-actions"><button class="primary-button" type="button" data-start>Start camera checks</button>
       <button class="primary-button" type="button" data-capture hidden disabled>Capture photo</button>
       <button class="primary-button" type="button" data-save hidden disabled>Use photo</button>
@@ -63,65 +63,20 @@ export class FaceEnrollmentController {
     this.document.addEventListener('visibilitychange',this.onHide);
     dialog.showModal();return this.generation;
   }
-  async open({existing=false}={}) {
-    const generation=this.mount(existing?'Prepare your saved photo':'Register your face');
-    const start=this.dialog.querySelector('[data-start]');start.disabled=true;
-    start.textContent=existing?'Confirm consent and prepare template':'Start camera checks';
+  async open() {
+    const generation=this.mount('Register your face'),start=this.dialog.querySelector('[data-start]');start.disabled=true;
     this.dialog.querySelector('[data-retake]').onclick=()=>void this.startCamera(generation);
     this.dialog.querySelector('[data-save]').onclick=()=>void this.save(generation);
-    start.onclick=()=>void (existing?this.finishExisting(generation):this.startCamera(generation));
-    this.message(existing?'Confirm consent once to prepare your saved photo. No camera or new photo is needed.':'Follow the camera guide. Your photo is taken automatically when the checks pass.');
-    try {
-      const state=await this.api.call('read');
-      if(!this.current(generation))return;
-      this.registration=state;
-      start.disabled=false;
-      if(state.registered && !existing) {
-        start.textContent='Confirm consent and prepare template';
-        start.onclick=()=>void this.finishExisting(generation);
-        this.message('Your photo is saved. Confirm consent once to prepare its template. No retake needed.');
-      }
-      if(state.template?.status==='pending') {
-        start.textContent='Confirm consent and prepare template';
-        start.onclick=()=>void this.finishExisting(generation);
-        this.message('Confirm consent to finish preparing your saved photo. No retake needed.');
-      }
-      if(state.template?.status==='declined') {
-        start.hidden=true;this.dialog.querySelector('[data-consent-label]').hidden=true;
-        this.message('Face registration is suspended. Ask an administrator to reset it or resolve the exception.');
-      }
-      if(state.template && ['ready','approved'].includes(state.template.status)) {
-        start.hidden=true;this.dialog.querySelector('[data-consent-label]').hidden=true;
-        this.message(state.template.source==='existing'?'Face registered from your saved photo. Template ready; this photo does not prove past liveness.':'Face registered. Your account-linked template is ready.');
-      }
-    } catch(error) { if(this.current(generation)){start.disabled=true;this.message(error.message);} }
+    start.onclick=()=>void this.startCamera(generation);
+    this.message('Confirm photo-storage consent, then follow the camera guide. Review your photo before saving.');
+    try{const state=await this.api.call('read');if(!this.current(generation))return;this.registration=state;start.disabled=false;
+      if(state.registered){start.hidden=true;this.dialog.querySelector('[data-consent-label]').hidden=true;this.message('Your photo is already registered. Ask an administrator to reset it if you need a replacement.');}
+    }catch(error){if(this.current(generation))this.message(error.message);}
   }
-  consent() { return this.dialog?.querySelector('[data-consent]').checked===true; }
-  async finishExisting(generation) {
-    if(!this.current(generation)||this.busy)return;
-    await this.prepareExisting(generation);
-    if(this.current(generation)&&this.source==='existing'&&this.embedding&&this.consent())await this.save(generation);
-  }
-  async prepareExisting(generation) {
-    if(!this.consent()){this.message('Please confirm consent first.');return;}
-    if(this.busy)return;this.busy=true;
-    try {
-      this.message('Loading your registered photo and recognition model…');
-      const photo=await this.api.call('reference');
-      if(!this.current(generation))return;
-      const engine=await this.loadEngine();if(!this.current(generation))return;this.engine=engine;
-      const embedding=await engine.reference(photo.image,this.document);if(!this.current(generation))return;
-      this.photo=photo.image;this.embedding=embedding;this.fileId=photo.fileId;this.source='existing';this.requestId=crypto.randomUUID();
-      const image=this.dialog.querySelector('img');image.src=photo.image;image.hidden=false;
-      this.dialog.querySelector('[data-start]').hidden=true;
-      const save=this.dialog.querySelector('[data-save]');save.hidden=false;save.disabled=false;save.textContent='Register face';
-      this.message('Photo quality checked. Choose Register face to finish. A saved photo does not prove past liveness.');
-    } catch(error){if(this.current(generation))this.message(error.message);}
-    finally {if(this.current(generation))this.busy=false;}
-  }
+  consent(){return this.dialog?.querySelector('[data-consent]').checked===true;}
   async startCamera(generation) {
     if(!this.consent()){this.message('Please confirm consent first.');return;}
-    if(this.busy)return;this.busy=true;this.stopCamera();this.photo=null;this.embedding=null;this.fileId=null;this.source=null;this.requestId=null;
+    if(this.busy)return;this.busy=true;this.stopCamera();this.photo=null;
     this.dialog.querySelector('img').removeAttribute('src');this.dialog.querySelector('img').hidden=true;
     this.dialog.querySelector('[data-save]').hidden=true;this.dialog.querySelector('[data-save]').disabled=true;
     this.dialog.querySelector('[data-retake]').hidden=true;
@@ -166,10 +121,10 @@ export class FaceEnrollmentController {
       frame.width=Math.round(video.videoWidth*scale);frame.height=Math.round(video.videoHeight*scale);
       frame.getContext('2d').drawImage(video,0,0,frame.width,frame.height);
       const checkLiveness=this.challenge.step>=2;
-      const result=await this.engine.analyze(frame,{embedding:false,liveness:checkLiveness});if(!this.current(generation)||!this.stream||cameraGeneration!==this.cameraGeneration)return;
+      const result=await this.engine.analyze(frame,{liveness:checkLiveness});if(!this.current(generation)||!this.stream||cameraGeneration!==this.cameraGeneration)return;
       const face=result.face?.length===1?result.face[0]:null;
       const lighting=cameraLighting(this.document,frame,face),alignment=assessAlignment(face,frame.width,frame.height,{turning:this.challenge.step===1});
-      const base=assessFace(result,frame.width,frame.height,{live:false,embedding:false});
+      const base=assessFace(result,frame.width,frame.height,{live:false});
       const trackable=face?.boxScore>=.7&&Number.isFinite(face.rotation?.angle?.yaw);
       const quality=!face?base:!lighting.ready?{...lighting,pause:trackable}:!alignment.ready?{...alignment,pause:trackable}:{...base,pause:!base.ready&&trackable};
       // Let students perform the movement even when a liveness score fluctuates.
@@ -179,7 +134,7 @@ export class FaceEnrollmentController {
       // intermediate pose. Missing/multiple/unclear faces still stop progress.
       const movementInput=this.challenge.step>0?{...base,pause:!base.ready&&trackable}:quality;
       const movement=this.challenge.update(movementInput);
-      const live=checkLiveness?assessFace(result,frame.width,frame.height,{embedding:false}):{ready:false,message:'Complete the head movement first.'};
+      const live=checkLiveness?assessFace(result,frame.width,frame.height,{}):{ready:false,message:'Complete the head movement first.'};
       const angle=assessCaptureAngle(face);
       if(movement.ready&&!this.finalStageStarted) {
         // Reserve time for the final check instead of expiring immediately after a slow turn.
@@ -259,7 +214,7 @@ export class FaceEnrollmentController {
         context.drawImage(canvas,0,0,portrait.width,portrait.height);
         this.photo=portrait.toDataURL('image/jpeg',.85);
       } finally {portrait.width=0;portrait.height=0;}
-      this.embedding=assessment.face.embedding;this.source='live';this.requestId=crypto.randomUUID();
+
       this.stopCamera();const image=this.dialog.querySelector('img');image.src=this.photo;image.hidden=false;video.hidden=true;
       this.dialog.querySelector('[data-capture]').hidden=true;
       const save=this.dialog.querySelector('[data-save]');save.hidden=false;save.disabled=false;save.textContent='Use photo';
@@ -268,43 +223,14 @@ export class FaceEnrollmentController {
     } catch(error){if(this.current(generation)&&cameraGeneration===this.cameraGeneration)this.cameraRetry(error.message);}
     finally{if(canvas){canvas.width=0;canvas.height=0;}if(this.current(generation)&&cameraGeneration===this.cameraGeneration)this.busy=false;}
   }
-  async save(generation) {
-    if(this.busy||!this.embedding||!this.photo||!this.consent())return;
+  async save(generation){
+    if(this.busy||!this.photo||!this.consent())return;
     this.busy=true;this.dialog.querySelector('[data-save]').disabled=true;
-    try {
-      this.message('Saving registration…');
-      if(!this.fileId) {
-        // Recheck before upload: a timed-out previous upload may have succeeded.
-        let state=await this.api.call('read');if(!this.current(generation))return;
-        const alreadyRegistered=state.registered;
-        if(!state.registered) {
-          await this.upload(this.photo);if(!this.current(generation))return;
-          const registration=await this.wait(this.uid,true);if(!this.current(generation))return;
-          if(!registration)throw Error('Photo confirmation is pending. Close and reopen before retrying.');
-        }
-        // Always derive the submitted template from the exact stored reference.
-        const reference=await this.api.call('reference');if(!this.current(generation))return;
-        const engine=await this.loadEngine();if(!this.current(generation))return;
-        this.embedding=await engine.reference(reference.image,this.document);if(!this.current(generation))return;
-        this.fileId=reference.fileId;
-        if(alreadyRegistered) {
-          this.source='existing';this.photo=reference.image;
-          this.dialog.querySelector('img').src=reference.image;
-        }
-      }
-      const result=await this.api.call('submit',{model:FACE_MODEL,consent:FACE_CONSENT,embedding:this.embedding,fileId:this.fileId,
-        source:this.source,clientChecksPassed:this.source==='live',requestId:this.requestId});
-      if(!this.current(generation))return;
-      if(!['ready','approved'].includes(result?.template?.status)) {
-        this.dialog.querySelector('[data-save]').hidden=true;this.dialog.querySelector('[data-retake]').hidden=true;
-        this.embedding=null;this.photo=null;
-        this.message('Your template was saved, but automatic registration is not active on the server yet. Reopen Face Registration after the backend is updated.');return;
-      }
-      this.dialog.querySelector('[data-save]').hidden=true;this.dialog.querySelector('[data-retake]').hidden=true;
-      this.dialog.querySelector('[data-consent-label]').hidden=true;
-      this.message(this.source==='existing'?'Face registered from your saved photo. Template ready; no new liveness check was performed.':'Face registered. Your account-linked template is ready.');
-      this.embedding=null;this.photo=null;this.notify('Face registered','Your account-linked face template is ready.');
-    } catch(error){if(this.current(generation)){this.message(error.message);this.dialog.querySelector('[data-save]').disabled=false;}}
+    try{this.message('Saving registration photo…');const state=await this.api.call('read');if(!this.current(generation))return;
+      if(!state.registered){await this.upload(this.photo);if(!this.current(generation))return;const registration=await this.wait(this.uid,true);if(!this.current(generation))return;if(!registration)throw Error('Photo confirmation is pending. Close and reopen before retrying.');}
+      this.dialog.querySelector('[data-save]').hidden=true;this.dialog.querySelector('[data-retake]').hidden=true;this.dialog.querySelector('[data-consent-label]').hidden=true;
+      this.message('Photo registered. Ask an administrator to reset it if you need a replacement.');this.photo=null;this.notify('Photo registered','Your registration photo was saved successfully.');
+    }catch(error){if(this.current(generation)){this.message(error.message);this.dialog.querySelector('[data-save]').disabled=false;}}
     finally{if(this.current(generation))this.busy=false;}
   }
   stopCamera() {
@@ -319,7 +245,7 @@ export class FaceEnrollmentController {
     }
   }
   close() {
-    this.generation++;this.stopCamera();this.busy=false;this.embedding=null;this.photo=null;this.fileId=null;this.registration=null;
+    this.generation++;this.stopCamera();this.busy=false;this.photo=null;this.registration=null;
     this.engine?.clear?.();this.engine=null;
     this.document.removeEventListener('visibilitychange',this.onHide);
     if(this.dialog){this.dialog.querySelector('video').srcObject=null;this.dialog.querySelector('img').removeAttribute('src');this.dialog.close();this.dialog.remove();this.dialog=null;this.previousFocus?.focus?.();}

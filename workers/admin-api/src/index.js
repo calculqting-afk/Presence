@@ -55,6 +55,7 @@ export function handler({ verify = verifyToken, gateway = secret => new Firebase
       const data = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
       let body; try { body = JSON.parse(new TextDecoder().decode(data)); } catch { throw new SafeError(400, 'Invalid JSON.'); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new SafeError(400, 'Invalid request.');
+      if(enrollmentRoute&&!['read','reference'].includes(body.action))throw new SafeError(400,'Template submission and review are no longer available.');
       const claims = await verify(token);
       await consumeApiBudget(env.PRESENCE_DB, claims.sub, url.pathname, Date.now(), enrollmentRoute?body.action:undefined);
       const presence = env.PRESENCE_ENABLED === 'true' && env.PRESENCE_DB ? new PresenceService(env.PRESENCE_DB) : null;
@@ -86,7 +87,7 @@ export function handler({ verify = verifyToken, gateway = secret => new Firebase
           if(result.fileId!==fileId)throw new SafeError(409,'The returned photo does not match this registration. Check this page again.');
           return result.imageDataUrl;
         }});
-        const actions={read:'read',reference:'photo',submit:'submit',review:'review'};
+        const actions={read:'read',reference:'photo'};
         if (!Object.hasOwn(actions,body.action)) throw new SafeError(400,'Choose a face enrollment action.');
         return response(await service[actions[body.action]](claims,body));
       }

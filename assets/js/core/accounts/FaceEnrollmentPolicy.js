@@ -1,12 +1,5 @@
 // Versioned independently of the existing photo-registration flag and attendance.
-export const FACE_MODEL = 'human-3.3.6-faceres-1024-v1';
-export const FACE_CONSENT = 'face-template-2026-11-29';
-export function validFaceEmbedding(value) {
-  return Array.isArray(value) && value.length === 1024
-    && value.every(number => Number.isFinite(number) && Math.abs(number) <= 100)
-    && value.some(number => Math.abs(number) > 0.000001);
-}
-export function assessFace(result, width, height, { live = true, embedding = true } = {}) {
+export function assessFace(result, width, height, { live = true } = {}) {
   const faces = result?.face || [];
   if (faces.length !== 1) return { ready: false, message: faces.length ? 'One person at a time.' : 'Position your face in the camera.' };
   const face = faces[0], [x, y, w, h] = face.box || [];
@@ -14,7 +7,6 @@ export function assessFace(result, width, height, { live = true, embedding = tru
   if (Math.min(w,h) < 160) return { ready:false,message:'Move a little closer to the camera.' };
   if (w / width > .85 || h / height > .9 || x < 0 || y < 0 || x+w > width || y+h > height) return { ready:false,message:'Move back slightly and keep your full face centered.' };
   if (!(face.faceScore >= .8 && face.boxScore >= .8)) return { ready: false, message: 'Facial details are not clear enough. Hold still, keep your face visible, and clean the camera lens.' };
-  if (embedding && !validFaceEmbedding(face.embedding)) return { ready: false, message: 'Reading facial features…' };
   if (live && ![face.real,face.live].every(Number.isFinite)) return {ready:false,message:'Live check did not return a clear result. Retry camera checks.'};
   if (live && face.real < .7) return {ready:false,message:'Face authenticity is not confirmed by the model. This is a separate check from lighting. Retry camera checks.'};
   if (live && face.live < .7) return {ready:false,message:'Live-camera check is not confirmed by the model. Lighting alone cannot pass this check. Retry camera checks.'};
