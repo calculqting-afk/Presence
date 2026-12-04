@@ -76,6 +76,7 @@ export class FaceRegistrationService {
       action: 'reset',
       studentUid,
       requestId,
+      ...(options.orphanOnly ? { orphanOnly: true } : {}),
       recoverMissing: options.recoverMissing === true,
       recoveryReason: options.recoveryReason || ''
     });
@@ -85,12 +86,14 @@ export class FaceRegistrationService {
     while (this.now() < deadline) {
       const snapshot = await this.withTimeout(() => this.loadRegistration(studentUid), deadline - this.now(),
         'Firebase status could not be confirmed. Refresh student status before retrying.');
-      if (snapshot.exists() === shouldExist) return snapshot;
       const requestId = !shouldExist && this.resetRequests.get(studentUid);
       if (requestId && this.loadResetResult) {
         const result = await this.withTimeout(() => this.loadResetResult(requestId), Math.max(1, deadline - this.now()),
           'Reset status could not be confirmed. Check deployed Firestore Rules and refresh student status.');
         if (result.exists() && result.data().status === 'failed') throw new Error(result.data().error || 'The reset service rejected this request.');
+        if (result.exists() && result.data().status === "completed" && !snapshot.exists()) return snapshot;
+      } else if (snapshot.exists() === shouldExist) {
+        return snapshot;
       }
       await this.delay(Math.min(800, Math.max(0, deadline - this.now())));
     }

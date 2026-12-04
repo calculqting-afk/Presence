@@ -1,4 +1,8 @@
 {
+  "1.8.42": [
+    "Admins can clear leftover face photos so affected students can register again.",
+    "Face resets confirm completion before reporting success."
+  ],
   "1.8.41": [
     "Simpler photo registration with automatic capture and retake.",
     "Photo viewing keeps Refresh, Retry and quick reopening.",

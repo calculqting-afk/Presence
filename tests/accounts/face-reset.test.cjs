@@ -153,3 +153,53 @@ test('Apps Script reads stored roles: Student Manager resets normally but cannot
   context.firestoreRequest_ = () => ({ fields: { active: { booleanValue: false }, role: { stringValue: 'head_admin' } } });
   assert.equal(context.canRecoverMissingFace_(actor, 'token'), false);
 });
+
+test('orphan cleanup unblocks a replacement upload and preserves a second student with a similar UID', () => {
+  const f = fixture();
+  const registrations = new Map([['student-2', 'other-photo']]);
+  const files = new Map();
+  function addFile(id, uid) {
+    let description = 'Student UID: ' + uid;
+    const file = { getId: () => id, getName: () => id, getDescription: () => description,
+      setDescription: value => { description = value; }, setTrashed: () => files.delete(id) };
+    files.set(id, file);
+    return file;
+  }
+  addFile('old-photo', 'student');
+  addFile('other-photo', 'student-2');
+  const folder = {
+    getFiles() {
+      const list = Array.from(files.values());
+      return { hasNext: () => list.length > 0, next: () => list.shift() };
+    },
+    createFile: () => addFile('replacement', 'student')
+  };
+  Object.assign(f.context, {
+    verifyFirebaseUser_: token => ({ localId: token }), canResetFace_: actor => actor.localId === 'admin',
+    getConfig_: () => 'folder', json_: value => value,
+    getFaceRegistration_: uid => registrations.has(uid) ? {fields:{driveFileId:{stringValue:registrations.get(uid)}}} : null,
+    createFaceRegistration_: (uid, token, file) => registrations.set(uid, file.getId()),
+    DriveApp: {getFolderById: () => folder, getFileById: id => files.get(id)},
+    ScriptApp: {getOAuthToken: () => 'script-token'},
+    LockService: {getScriptLock: () => ({waitLock() {}, hasLock: () => true, releaseLock() {}})},
+    Utilities: {base64Decode: data => Array.from(Buffer.from(data, 'base64')), newBlob() {}},
+    UrlFetchApp: {fetch(url) {
+      if (url.includes('documents:commit')) return response(200);
+      const id = new URL(url).pathname.split('/').pop();
+      return response(200, {...f.file, description: files.get(id).getDescription()});
+    }},
+    console: {error() {}}
+  });
+  const post = payload => f.context.doPost({postData:{contents:JSON.stringify(payload)}});
+  const upload = {idToken:'student', imageDataUrl:'data:image/jpeg;base64,' +
+    Buffer.concat([Buffer.from([255,216,255]), Buffer.alloc(35)]).toString('base64')};
+  const reset = {...f.payload, idToken:'admin', action:'reset', orphanOnly:true};
+  assert.match(post(upload).error, /existing Drive photo/);
+  assert.equal(post(reset).outcome, 'trashed');
+  assert.equal(post(reset).outcome, 'already_reset');
+  assert.equal(post(upload).ok, true);
+  assert.match(post(reset).error, /now registered/);
+  assert.equal(registrations.get('student'), 'replacement');
+  assert.equal(registrations.get('student-2'), 'other-photo');
+  assert.deepEqual([...files.keys()].sort(), ['other-photo', 'replacement']);
+});

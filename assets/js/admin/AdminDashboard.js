@@ -1723,7 +1723,7 @@ export class AdminDashboard {
   async resetStudentFaceRegistration(student, options = {}) {
     const dashboard = this;
     if (!dashboard.can('resetFace')) return;
-    if (!student || !dashboard.faceRegistrationsByUid.get(student.uid)?.registered) return false;
+    if (!student) return false;
     dashboard.faceEnrollmentReview?.invalidate(student.uid,true);
     try {
       await resetFacePhotoInDrive(student.uid, options);
@@ -2069,13 +2069,16 @@ export class AdminDashboard {
   openResetFaceModal(student) {
     const dashboard = this;
     if (!dashboard.can('resetFace')) return;
-    if (!student || !dashboard.faceRegistrationsByUid.get(student.uid)?.registered) return;
+    if (!student) return;
+    dashboard.faceResetOrphanOnly = !dashboard.faceRegistrationsByUid.get(student.uid)?.registered;
     dashboard.selectedFaceResetStudent = student;
-    dashboard.document.querySelector('#faceMissingRecovery').hidden = !['super_admin', 'head_admin'].includes(currentUserRole);
+    dashboard.document.querySelector('#faceMissingRecovery').hidden = dashboard.faceResetOrphanOnly || !['super_admin', 'head_admin'].includes(currentUserRole);
     dashboard.document.querySelector('#recoverMissingFace').checked = false;
     dashboard.document.querySelector('#faceRecoveryReason').value = '';
     const studentName = [student.firstName, student.lastName].filter(Boolean).join(" ") || "this student";
-    dashboard.document.querySelector("#resetFaceMessage").textContent = `Reset ${studentName}'s face registration? Their current face photo will be moved to Drive Trash, and they will be allowed to register one new photo.`;
+    dashboard.document.querySelector("#resetFaceMessage").textContent = dashboard.faceResetOrphanOnly
+      ? `Check Drive for leftover photos linked to ${studentName}? Matching photos will be moved to Trash so the student can register again.`
+      : `Reset ${studentName}'s face registration? Their current face photo will be moved to Drive Trash, and they will be allowed to register one new photo.`;
     dashboard.resetFaceModal.hidden = false;
     dashboard.document.querySelector("#confirmResetFace").focus();
   }
@@ -3091,7 +3094,7 @@ export class AdminDashboard {
     if (!dashboard.selectedFaceResetStudent || dashboard.faceResetPending) return;
     const studentToReset = dashboard.selectedFaceResetStudent;
     const confirmButton = dashboard.document.querySelector("#confirmResetFace");
-    const options = { recoverMissing: dashboard.document.querySelector('#recoverMissingFace').checked,
+    const options = { orphanOnly: dashboard.faceResetOrphanOnly, recoverMissing: dashboard.document.querySelector('#recoverMissingFace').checked,
       recoveryReason: dashboard.document.querySelector('#faceRecoveryReason').value.trim() };
     if (options.recoverMissing && options.recoveryReason.length < 10) {
       showDashboardToast('Recovery reason required', 'Explain how you verified removal (at least 10 characters).');
