@@ -2,6 +2,43 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { migrationWrites } = require('../../tools/migrate-event-rosters.cjs');
 
+test('student eligibility survives refresh only for the same account and revision until expiry', async () => {
+  const { EventRosterRepository } = await import('../../assets/js/controllers/events/EventRosterRepository.js');
+  const values = new Map(), storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  let calls = 0, now = 1000;
+  const loadEligibility = async ids => { calls++; return { entries: ids.map(eventId => ({ eventId, rosterVersion: 1, section: '2A' })) }; };
+  const events = [{ id: 'event', rosterId: 'event', rosterVersion: 1 }];
+  const create = uid => new EventRosterRepository({ uid, storage, now: () => now, loadEligibility });
+  await create('a').hydrate(events);
+  assert.equal(calls, 1);
+  const reopened = create('a');
+  assert.deepEqual((await reopened.hydrate(events))[0].attendanceRoster, { a: '2A' });
+  assert.equal(calls, 1, 'refresh must reuse the unexpired own membership');
+  assert.equal(create('b').cache.size, 0, 'another account cannot reuse membership');
+  const changed = { ...events[0], rosterVersion: 2 };
+  await assert.rejects(reopened.hydrate([changed]), /changed/);
+  assert.equal(calls, 2, 'a new roster revision requires a server lookup');
+  now += 1800001;
+  await reopened.hydrate(events);
+  assert.equal(calls, 3, 'expired membership must be refreshed');
+  const saved = JSON.parse(values.get('presence-event-eligibility-v1'));
+  assert.deepEqual(Object.keys(saved.entries[0]).sort(), ['expiresAt', 'key', 'section']);
+});
+
+test('disabled browser storage falls back to normal reads and admins never persist full rosters', async () => {
+  const { EventRosterRepository } = await import('../../assets/js/controllers/events/EventRosterRepository.js');
+  let writes = 0;
+  const storage = { getItem() { throw Error('disabled'); }, setItem() { writes++; throw Error('disabled'); } };
+  const events = [{ id: 'event', rosterId: 'event', rosterVersion: 1 }];
+  const student = new EventRosterRepository({ uid: 'a', storage,
+    loadEligibility: async () => ({ entries: [{ eventId: 'event', rosterVersion: 1, section: null }] }) });
+  assert.deepEqual((await student.hydrate(events))[0].attendanceRoster, {});
+  const admin = new EventRosterRepository({ uid: 'admin', storage,
+    loadRoster: async () => ({ rosterVersion: 1, attendanceRoster: { a: '2A', b: '2B' } }) });
+  await admin.hydrate(events);
+  assert.equal(writes, 1, 'only the student projection attempts persistence');
+});
+
 test('student roster projections contain only the requesting UID and reuse unchanged revisions', async () => {
   const { EventRosterRepository } = await import('../../assets/js/controllers/events/EventRosterRepository.js');
   let calls = 0;

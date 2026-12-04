@@ -418,7 +418,7 @@ export class StudentDashboard {
     if (!currentUser) return;
     const snapshot = this.eventSources.get(source), uid = currentUser.uid;
     if (this.eventRosterRepository?.uid !== uid) {
-      this.eventRosterRepository = new EventRosterRepository({ uid,
+      this.eventRosterRepository = new EventRosterRepository({ uid, storage: this.sessionStorage,
         loadEligibility: eventIds => new PasswordResetApi().call('/v1/student/event-eligibility', auth.currentUser, { eventIds }, { forceRefresh: false }) });
     }
     try {

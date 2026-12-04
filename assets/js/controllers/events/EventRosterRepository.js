@@ -1,16 +1,47 @@
 // Full rosters stay in Firestore's restricted collection. Students receive only
 // their own entry from the authenticated API, cached by the roster revision.
 export class EventRosterRepository {
-  constructor({ loadRoster, loadEligibility, uid } = {}) {
-    Object.assign(this, { loadRoster, loadEligibility, uid });
+  constructor({ loadRoster, loadEligibility, uid, storage, now = Date.now } = {}) {
+    Object.assign(this, { loadRoster, loadEligibility, uid, storage, now });
     this.cache = new Map();
     this.pending = new Map();
+    this.storedEntries = new Map();
+    if (!loadRoster && uid) {
+      try {
+        const saved = JSON.parse(storage?.getItem('presence-event-eligibility-v1') || 'null');
+        if (saved?.uid === uid && Array.isArray(saved.entries)) {
+          for (const entry of saved.entries.slice(-200)) {
+            if (typeof entry.key === 'string' && entry.key.length <= 300
+              && Number.isFinite(entry.expiresAt) && entry.expiresAt > now() && entry.expiresAt <= now() + 1800000
+              && (entry.section === null || ['1A','1B','2A','2B','3A','3B','4A','4B'].includes(entry.section))) {
+              this.storedEntries.set(entry.key, entry);
+              this.cache.set(entry.key, entry.section ? { [uid]: entry.section } : {});
+            }
+          }
+        }
+      } catch { /* Browser storage is optional. Normal reads remain available. */ }
+    }
+  }
+  persistOwnEntry(key, section) {
+    if (this.loadRoster || !this.uid) return;
+    this.storedEntries.set(key, { key, section, expiresAt: this.now() + 1800000 });
+    try {
+      this.storage?.setItem('presence-event-eligibility-v1', JSON.stringify({ uid: this.uid,
+        entries: [...this.storedEntries.values()].filter(entry => entry.expiresAt > this.now()).slice(-200) }));
+    } catch { /* A full or disabled storage must not block attendance preparation. */ }
   }
   key(event) {
     return `${event.id}:${event.rosterVersion || 0}:${event.rosterCapturedAt?.toMillis?.() || ''}`;
   }
   async hydrate(events) {
     const privateEvents = events.filter(event => event.rosterId);
+    for (const event of privateEvents) {
+      const key = this.key(event), saved = this.storedEntries.get(key);
+      if (saved && saved.expiresAt <= this.now()) {
+        this.cache.delete(key);
+        this.storedEntries.delete(key);
+      }
+    }
     const missing = privateEvents.filter(event => !this.cache.has(this.key(event)) && !this.pending.has(this.key(event)));
     if (this.loadRoster) {
       for (const event of missing) {
@@ -30,6 +61,7 @@ export class EventRosterRepository {
             const own = result.entries.find(entry => entry.eventId === event.id);
             if (!own || own.rosterVersion !== event.rosterVersion) throw Error('Event participants changed. Refresh and try again.');
             this.cache.set(this.key(event), own.section ? { [this.uid]: own.section } : {});
+            this.persistOwnEntry(this.key(event), own.section || null);
           }
         })();
         for (const event of batch) this.pending.set(this.key(event), promise);

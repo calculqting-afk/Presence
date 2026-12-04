@@ -1,4 +1,8 @@
 {
+  "1.8.44": [
+    "Fewer repeated eligibility reads when refreshing the same student tab.",
+    "Private account-specific caching refreshes when event rosters change."
+  ],
   "1.8.43": [
     "Private event rosters with account-specific attendance eligibility.",
     "Cached eligibility checks preserve event and attendance workflows.",
