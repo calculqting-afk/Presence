@@ -103,15 +103,19 @@ class FaceResetService {
     return "missing_recovered";
   }
   removePhoto(registration, payload, requester, idToken) {
-    const fileId = registration.fields?.driveFileId?.stringValue;
+    const fileId = registration?.fields?.driveFileId?.stringValue;
     if (!fileId) {
       const files = this.findFiles(payload.studentUid);
-      if (!files.length) return this.recoverMissing(payload, requester, idToken);
+      if (!files.length) return registration ? this.recoverMissing(payload, requester, idToken) : "already_reset";
       files.forEach(file => {
         const metadata = this.metadata(file.getId());
-        if (!metadata || !metadata.ownedByMe || !metadata.capabilities?.canTrash) throw new Error("Drive photo permission check failed.");
-        this.trash(file.getId());
+        const uidLines = String(metadata?.description || "").split("\n").filter(line => line.startsWith("Student UID:"));
+        if (!metadata?.ownedByMe || !metadata.capabilities?.canTrash || !metadata.parents?.includes(this.folderId())
+          || uidLines.length !== 1 || uidLines[0] !== `Student UID: ${payload.studentUid}`) {
+          throw new Error("Drive photo ownership or permission check failed.");
+        }
       });
+      files.forEach(file => this.trash(file.getId()));
       return "trashed";
     }
     const file = this.metadata(fileId);
@@ -153,7 +157,8 @@ class FaceResetService {
     if (typeof payload.requestId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(payload.requestId)) throw new Error("Invalid reset request ID.");
     try {
       const registration = getFaceRegistration_(payload.studentUid, idToken);
-      const outcome = registration ? this.removePhoto(registration, payload, requester, idToken) : "already_reset";
+      if (registration && payload.orphanOnly === true) throw new Error("A photo is now registered. Refresh student status before resetting.");
+      const outcome = this.removePhoto(registration, payload, requester, idToken);
       this.commitResult(payload, requester, idToken, registration, outcome);
       return { ok: true, outcome };
     } catch (error) {
@@ -193,6 +198,7 @@ function doGet() {
 }
 
 function doPost(e) {
+  let photoLock;
   try {
     if (!e?.postData || typeof e.postData.contents !== 'string' || e.postData.contents.length > 1600000) throw new Error('Upload request is too large or missing.');
     const payload = JSON.parse(e.postData.contents || "{}");
@@ -213,6 +219,9 @@ function doPost(e) {
       if(!['image/jpeg','image/png'].includes(mime) || bytes.length>1024*1024) throw new Error('Unsupported reference image.');
       return json_({ok:true,fileId:payload.fileId,imageDataUrl:'data:'+mime+';base64,'+Utilities.base64Encode(bytes)});
     }
+    // Keep Drive creation and registration confirmation together during resets.
+    photoLock = LockService.getScriptLock();
+    photoLock.waitLock(20000);
     if (payload.action === "reset") {
       return json_(new FaceResetService().reset(payload, requester, payload.idToken));
     }
@@ -258,5 +267,7 @@ function doPost(e) {
   } catch (error) {
     console.error(error);
     return json_({ ok: false, error: error.message || "Upload failed." });
+  } finally {
+    if (photoLock?.hasLock()) photoLock.releaseLock();
   }
 }

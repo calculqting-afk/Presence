@@ -78,7 +78,7 @@ test('student action presentation omits forbidden controls for every role and pr
       assert.equal(html.includes('data-reset-face'), hasPermission(role, 'resetFace'), role);
       assert.equal(html.includes(profile ? 'data-edit-student' : 'data-view-student'), hasPermission(role, profile ? 'editStudents' : 'viewStudents'), role);
       if (html) assert.ok(html.includes('student&quot;1'));
-      assert.ok(!presenter.render({ uid: 'student', hasFaceRegistration: false, profile }).includes('data-reset-face'));
+      assert.equal(presenter.render({ uid: 'student', hasFaceRegistration: false, profile }).includes('data-reset-face'), profile && hasPermission(role, 'resetFace'));
     }
   }
   const admin = fs.readFileSync(path.join(root, 'assets/js/admin/AdminDashboard.js'), 'utf8');
