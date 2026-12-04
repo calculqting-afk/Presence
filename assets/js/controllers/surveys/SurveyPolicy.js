@@ -15,6 +15,7 @@ export class SurveyPolicy {
   eligible(profile, event) {
     if (!profile || profile.active !== true) return false;
     if (Array.isArray(event.audienceSections)) return EventAudiencePolicy.canAttend(profile, event);
+    if (event.rosterPending) return false;
     if (!event.attendanceRoster) return event.audience === 'All students' || event.audience === `Section ${profile.section}`;
     if (Object.hasOwn(event.attendanceRoster, profile.uid)) return true;
     const joined = EventAudiencePolicy.date(profile.createdAt);

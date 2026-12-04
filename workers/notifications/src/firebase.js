@@ -9,8 +9,8 @@ const field = value => typeof value==='number' ? {integerValue:String(value)} : 
 export class PushGateway extends FirebaseGateway {
   constructor(secret, fetcher) { super(secret,fetcher,`presence-notifications@${PROJECT}.iam.gserviceaccount.com`); }
   async get(path, transaction) {
-    const result=await this.call(this.base+'/'+path+(transaction?'?transaction='+encodeURIComponent(transaction):''),undefined,true);
-    return document(result);
+    const value = await super.get(path, transaction, ['mustChangePassword']);
+    return value ? { ...value, id: path.split('/').at(-1) } : null;
   }
   async query(collection, filters=[], {limit=25,after,order='__name__'}={}) {
     const clauses=filters.map(([name,op,value])=>({fieldFilter:{field:{fieldPath:name},op,value:field(value)}}));

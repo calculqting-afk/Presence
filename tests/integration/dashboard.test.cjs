@@ -378,7 +378,7 @@ test('saving an ongoing event refreshes section assignment, targets matching not
     writeBatch:()=>({set:(reference,data,options)=>writes.push({reference,data,options}),commit:async()=>{}}),createNotification:async data=>recipients.push(data.recipientUid),showDashboardToast:(...args)=>messages.push(args)});
   const {AdminDashboard}=await isolatedModule('assets/js/admin/AdminDashboard.js',shared,browser);
   for(const [id,value] of Object.entries({editingEventId:'event',eventName:'Assembly',eventDate:'2026-10-20',eventTimeIn:'07:00',eventCheckInCutoff:'09:00',eventTimeOut:'11:00',eventCheckOutCutoff:'12:10',eventType:'Assembly',eventLocation:'Hall',eventAudience:'Selected sections',eventNotes:'',eventChangeReason:'Correct schedule and participant list'}))browser.document.querySelector('#'+id).value=value;
-  const state={document:browser.document,can:()=>true,studentsLoaded:true,students:[{uid:'a',active:true,section:'2A'},{uid:'b',active:true,section:'2B'},{uid:'c',active:true,section:'1A'}],events:[previous],eventForm:{dataset:{rosterVersion:'0'}},eventAudienceEditor:{read:()=>['2A','2B']},eventGeofenceEditor:{validate:()=>({enabled:false})},scheduleConfirmation:{open:async()=>true},duplicateEventSignature:AdminDashboard.prototype.duplicateEventSignature,syncEventRecordsAfterSave:async()=>({synced:true}),notifyRoles:async()=>{},resetEventForm(){}};
+  const state={loadPrivateEventRosters:AdminDashboard.prototype.loadPrivateEventRosters,document:browser.document,can:()=>true,studentsLoaded:true,students:[{uid:'a',active:true,section:'2A'},{uid:'b',active:true,section:'2B'},{uid:'c',active:true,section:'1A'}],events:[previous],eventForm:{dataset:{rosterVersion:'0'}},eventAudienceEditor:{read:()=>['2A','2B']},eventGeofenceEditor:{validate:()=>({enabled:false})},scheduleConfirmation:{open:async()=>true},duplicateEventSignature:AdminDashboard.prototype.duplicateEventSignature,syncEventRecordsAfterSave:async()=>({synced:true}),notifyRoles:async()=>{},resetEventForm(){}};
   state.scheduleConfirmation={open:async()=>{confirmationCalls++;return allowScheduleChange;}};
   await AdminDashboard.prototype.handleEventFormSubmit.call(state,{preventDefault(){}});
   assert.equal(writes.length,0,'canceling the ongoing schedule dialog must not save any event or attendance');assert.equal(recipients.length,0);
@@ -392,7 +392,7 @@ test('saving an ongoing event refreshes section assignment, targets matching not
   assert.equal(confirmationCalls,3);
   const saved=writes.find(write=>write.reference.collection==='events').data;
   assert.equal(JSON.stringify(writes.find(write=>write.reference.collection==='events').options.mergeFields),JSON.stringify(Object.keys(saved)));
-  assert.deepEqual(Object.keys(saved.attendanceRoster),['a','b']); assert.equal(saved.rosterVersion,1); assert.equal(saved.audience,'Selected sections');
+  assert.equal(saved.rosterId,'event'); assert.equal(saved.rosterPrivacy,true); assert.deepEqual(Object.keys(writes.find(write=>write.reference.collection==='eventRosters').data.attendanceRoster),['a','b']); assert.equal(saved.rosterVersion,1); assert.equal(saved.audience,'Selected sections');
   assert.equal(recipients.join(','),'a,b'); assert.equal(previous.attendanceRoster.b,undefined);
   writes.length=0;previous.rosterVersion=1;
   await AdminDashboard.prototype.handleEventFormSubmit.call(state,{preventDefault(){}});
@@ -446,20 +446,22 @@ test('real admin save atomically publishes session events, geofences and push ou
     eventAudienceEditor:{read:()=>['2A']},eventSessionEditor:{read:()=>({enabled,mode,times:['13:00','14:00','16:00','17:00']})},eventGeofenceEditor:{validate:()=>({enabled:false})},
     duplicateEventSignature:AdminDashboard.prototype.duplicateEventSignature,stageAfternoonSession:AdminDashboard.prototype.stageAfternoonSession,stagePushOutbox:AdminDashboard.prototype.stagePushOutbox,notifyAfternoonSession:AdminDashboard.prototype.notifyAfternoonSession,notifyRoles:async()=>{},resetEventForm(){}};
   await AdminDashboard.prototype.handleEventFormSubmit.call(state,{preventDefault(){}});
-  assert.equal(commits,1);assert.equal(writes.length,6);
+  assert.equal(commits,1);assert.equal(writes.length,8);
   const queued=writes.filter(item=>item.reference.collection==='eventPushOutbox');
   assert.equal(queued.length,2);assert.equal(queued.every(item=>item.data.pending===true&&item.data.requestedAt.server===true),true);
   assert.equal(writes.find(item=>item.reference.id==='group'&&item.reference.collection==='events').data.sessionPeriod,'morning');
   const afternoon=writes.find(item=>item.reference.id==='group_afternoon'&&item.reference.collection==='events').data;
-  assert.equal(afternoon.sessionPeriod,'afternoon');assert.equal(afternoon.timeIn,'13:00');assert.equal(afternoon.attendanceRoster.a,'2A');
+  assert.equal(afternoon.sessionPeriod,'afternoon');assert.equal(afternoon.timeIn,'13:00');
+  assert.equal(afternoon.attendanceRoster,undefined);
+  assert.equal(writes.find(item=>item.reference.id==='group_afternoon'&&item.reference.collection==='eventRosters').data.attendanceRoster.a,'2A');
   assert.ok(notifications.some(item=>item.eventId==='group_afternoon'));
   writes.length=0;enabled=false;
   await AdminDashboard.prototype.handleEventFormSubmit.call(state,{preventDefault(){}});
-  assert.equal(writes.length,3);assert.equal(writes.some(item=>item.reference.id==='group_afternoon'),false);
+  assert.equal(writes.length,4);assert.equal(writes.some(item=>item.reference.id==='group_afternoon'),false);
   writes.length=0;mode='afternoon';
   for(const [id,value] of Object.entries({eventTimeIn:'13:00',eventCheckInCutoff:'14:00',eventTimeOut:'16:00',eventCheckOutCutoff:'17:00'}))browser.document.querySelector('#'+id).value=value;
   await AdminDashboard.prototype.handleEventFormSubmit.call(state,{preventDefault(){}});
-  assert.equal(writes.length,3);assert.equal(writes.find(item=>item.reference.collection==='events').data.sessionPeriod,'afternoon');
+  assert.equal(writes.length,4);assert.equal(writes.find(item=>item.reference.collection==='events').data.sessionPeriod,'afternoon');
   assert.equal(writes.some(item=>item.reference.id==='group_afternoon'),false,'afternoon-only must not create a second attendance requirement');
 });
 

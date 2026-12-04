@@ -154,7 +154,14 @@ export class FirebaseGateway {
     if (transaction) params.set('transaction', transaction);
     if (path.startsWith('students/')) for (const field of [...new Set(['uid', 'active', 'role', 'firstName', 'middleName', 'lastName', 'accountId', 'accountIdKey', 'authEmail', 'birthday', 'section', 'createdAt', 'passwordResetRequired', 'passwordResetValidAfter', ...extraFields])]) params.append('mask.fieldPaths', field);
     const result = await this.call(this.base + '/' + path + (params.size ? '?' + params : ''), undefined, true);
-    return result ? { ...Object.fromEntries(Object.entries(result.fields || {}).map(([key, value]) => [key, decode(value)])), _updateTime: result.updateTime } : null;
+    const value = result ? { ...Object.fromEntries(Object.entries(result.fields || {}).map(([key, item]) => [key, decode(item)])), _updateTime: result.updateTime } : null;
+    if (value?.rosterId && path.startsWith('events/')) {
+      if (value.rosterId !== path.slice('events/'.length)) throw new SafeError(409, 'Event roster reference is invalid.');
+      const roster = await this.get('eventRosters/' + value.rosterId, transaction);
+      if (!roster || roster.rosterVersion !== value.rosterVersion) throw new SafeError(409, 'Event participants are unavailable. Refresh and retry.');
+      value.attendanceRoster = roster.attendanceRoster;
+    }
+    return value;
   }
   write(path, data, { merge = false, exists } = {}) {
     return { update: { name: `projects/${PROJECT}/databases/(default)/documents/${path}`, fields: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encode(value)])) },

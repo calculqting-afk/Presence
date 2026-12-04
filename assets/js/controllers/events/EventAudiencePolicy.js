@@ -9,7 +9,7 @@ export class EventAudiencePolicy {
   static label(event) { const sections = this.selected(event); return sections.length === 8 ? 'All students' : `Sections ${sections.join(', ')}`; }
   static matches(student, event) { return this.selected(event).includes(student.section); }
   static canAttend(student, event) {
-    if (!student || student.active === false) return false;
+    if (event.rosterPending || !student || student.active === false) return false;
     if (event.attendanceRoster) {
       if (Object.hasOwn(event.attendanceRoster, student.uid)) {
         return !Array.isArray(event.audienceSections) || this.selected(event).includes(event.attendanceRoster[student.uid]);

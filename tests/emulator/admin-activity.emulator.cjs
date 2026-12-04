@@ -1,3 +1,4 @@
+const { privateRosterEntries } = require('./private-roster-fixtures.cjs');
 // Local demo emulator only. Never uses real accounts or service credentials.
 const assert=require('node:assert/strict');
 const project='demo-presence-audience',host=process.env.FIRESTORE_EMULATOR_HOST;
@@ -12,7 +13,7 @@ function encode(data,transforms,prefix=''){
   if(typeof data==='boolean')return {booleanValue:data};if(typeof data==='number')return {integerValue:String(data)};return {stringValue:data};
 }
 async function commit(entries,uid='owner',allowed=true){
-  const writes=entries.map(([path,data,mask])=>{if(data===null)return {delete:`projects/${project}/databases/(default)/documents/${path}`};const transforms=[],fields=encode(data,transforms).mapValue.fields;
+  const writes=privateRosterEntries(entries).map(([path,data,mask])=>{if(data===null)return {delete:`projects/${project}/databases/(default)/documents/${path}`};const transforms=[],fields=encode(data,transforms).mapValue.fields;
     return {update:{name:`projects/${project}/databases/(default)/documents/${path}`,fields},...(mask?{updateMask:{fieldPaths:mask}}:{}),...(transforms.length?{updateTransforms:transforms}:{})};});
   const response=await fetch(base+':commit',{method:'POST',headers:{Authorization:'Bearer '+(uid==='owner'?uid:token(uid)),'Content-Type':'application/json'},body:JSON.stringify({writes})});
   assert.equal(response.ok,allowed,`${entries[0][0]} ${await response.text()}`);
@@ -31,7 +32,7 @@ async function commit(entries,uid='owner',allowed=true){
   await commit([['activityLogs/forged',{...log,eventId:'missing'}]],'loghead',false);
   await commit([['activityLogs/eventcreated',{...log,reason:'Overwrite immutable log'}]],superUid,false);
   await commit([['activityLogs/eventcreated',null]],superUid,false);
-  const updated={...event,name:'Corrected title'};
+  const updated={...event,name:'Corrected title',rosterVersion:1};
   // The stored event has a server timestamp, but the compared snapshot excludes it.
   await commit([['events/logevent',updated],['activityLogs/eventupdated',activityRecord({...log,action:'event-updated',eventName:updated.name,before:activitySnapshot('event',event),after:activitySnapshot('event',updated)})]],'loghead');
   const roleLog=activityRecord({action:'role-changed',actorUid:superUid,subjectUid:'logstudent',subjectId:'logstudent',subjectName:'Test Student',reason:'Assign verified attendance duty',before:{role:'student'},after:{role:'attendance_admin'},createdAt:SERVER});

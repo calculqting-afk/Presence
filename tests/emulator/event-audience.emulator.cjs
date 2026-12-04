@@ -14,10 +14,22 @@ function value(data, transforms, prefix = '') {
   if (typeof data === 'number') return Number.isInteger(data) ? { integerValue: String(data) } : { doubleValue: data };
   return { stringValue: data || '' };
 }
+function rosterItems(path, data) {
+  if (!path.startsWith('events/') || !data.attendanceRoster) return [[path, data]];
+  const id = path.split('/')[1], { attendanceRoster, ...event } = data;
+  return [[path, { ...event, rosterId: id, rosterPrivacy: true, rosterVersion: data.rosterVersion || 0 }],
+    ['eventRosters/' + id, { eventId: id, attendanceRoster, rosterVersion: data.rosterVersion || 0, rosterCapturedAt: data.rosterCapturedAt }]];
+}
+function rosterWrites(items) {
+  return items.flatMap(([path, data]) => rosterItems(path, data)).map(([path, data]) => {
+    const transforms = [], fields = value(data, transforms).mapValue.fields;
+    return { update: { name: base.split('/v1/')[1] + '/' + path, fields }, ...(transforms.length ? { updateTransforms: transforms } : {}) };
+  });
+}
 async function write(path, data, auth = 'owner', success = true) {
-  const transforms = [], fields = value(data, transforms).mapValue.fields;
-  const result = await fetch(`${base}:commit`, { method: 'POST', headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: `projects/${project}/databases/(default)/documents/${path}`, fields }, ...(transforms.length ? { updateTransforms: transforms } : {}) }] }) });
-  const body = await result.json(); assert.equal(result.ok, success, `${path}: ${JSON.stringify(body)}`); return body;
+  const result = await fetch(base + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ writes: rosterWrites([[path, data]]) }) });
+  const body = await result.json(); assert.equal(result.ok, success, path + ': ' + JSON.stringify(body)); return body;
 }
 async function read(path, auth) { const response = await fetch(`${base}/${path}`, { headers: { Authorization: `Bearer ${auth}` } }); assert.equal(response.ok, true, await response.text()); }
 async function raw(path) { return fetch(`${base}/${path}`,{headers:{Authorization:'Bearer owner'}}).then(response=>response.json()); }
@@ -27,20 +39,13 @@ async function checkout(uid,eventId,success=true){
   assert.equal(response.ok,success,await response.text());
 }
 async function batchSave(id, event, geofence, auth, mask, success = true) {
-  const writes = [[`events/${id}`, event], [`eventGeofences/${id}`, geofence]].map(([path, data], index) => {
-    const transforms = [], fields = value(data, transforms).mapValue.fields;
-    return { update: { name: `projects/${project}/databases/(default)/documents/${path}`, fields },
-      ...(index === 0 && mask ? { updateMask: { fieldPaths: mask } } : {}),
-      ...(transforms.length ? { updateTransforms: transforms } : {}) };
-  });
+  const writes = rosterWrites([['events/' + id, event], ['eventGeofences/' + id, geofence]]);
+  if (mask) writes[0].updateMask = { fieldPaths: event.attendanceRoster ? [...mask.filter(field => !field.startsWith('attendanceRoster')), 'rosterId', 'rosterPrivacy'] : mask };
   const result = await fetch(`${base}:commit`, { method:'POST', headers:{Authorization:`Bearer ${auth}`,'Content-Type':'application/json'},body:JSON.stringify({writes}) });
   assert.equal(result.ok, success, await result.text());
 }
 async function sessionPair(id, morning, afternoon, geofence, auth, success = true) {
-  const writes = [[`events/${id}`,morning],[`events/${id}_afternoon`,afternoon],[`eventGeofences/${id}`,geofence],[`eventGeofences/${id}_afternoon`,geofence]].map(([path,data])=> {
-    const transforms=[],fields=value(data,transforms).mapValue.fields;
-    return {update:{name:`projects/${project}/databases/(default)/documents/${path}`,fields},...(transforms.length?{updateTransforms:transforms}:{})};
-  });
+  const writes = rosterWrites([['events/'+id,morning],['events/'+id+'_afternoon',afternoon],['eventGeofences/'+id,geofence],['eventGeofences/'+id+'_afternoon',geofence]]);
   const result=await fetch(`${base}:commit`,{method:'POST',headers:{Authorization:`Bearer ${auth}`,'Content-Type':'application/json'},body:JSON.stringify({writes})});
   assert.equal(result.ok,success,await result.text());
 }
@@ -51,6 +56,13 @@ const original = {
 };
 const attendance = (uid, event) => ({ studentUid: uid, studentId: uid.toUpperCase(), eventId: 'event', eventName: event.name, eventType: event.type, eventDescription: event.description, eventDate: event.date, timeIn: event.timeIn, timeOut: event.timeOut, location: event.location, audience: event.audience, status: 'checked-in', arrivalStatus: 'late', checkedInAt: SERVER, attendedAt: SERVER });
 (async () => {
+  const rules = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../firestore.rules'), 'utf8');
+  const loaded = await fetch('http://' + host + '/emulator/v1/projects/' + project + ':securityRules', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: rules }] } })
+  });
+  assert.equal(loaded.ok, true, await loaded.text());
+  const cleared = await fetch('http://' + host + '/emulator/v1/projects/' + project + '/databases/(default)/documents', { method: 'DELETE' });
+  assert.equal(cleared.ok, true, 'Local test database reset failed');
   for (const [uid, section, role] of [['a','2A','student'],['b','2B','student'],['c','1A','student'],['head','2A','head_admin'],['manager','2A','attendance_admin']]) {
     await write(`students/${uid}`, { accountId: uid.toUpperCase(), section, active: true, ...(uid === 'a' ? {} : { role }), createdAt: date(-864000000) });
     await write(`faceRegistrations/${uid}`, { registered: true });
@@ -109,7 +121,8 @@ const attendance = (uid, event) => ({ studentUid: uid, studentId: uid.toUpperCas
   const mask = Object.keys(shrink).filter(key=>shrink[key]!==SERVER).map(key=>`\`${key}\``);
   await batchSave('polygon', shrink, polygon, superAdmin, mask);
   const stored = await fetch(`${base}/events/polygon`, {headers:{Authorization:'Bearer owner'}}).then(response=>response.json());
-  assert.deepEqual(Object.keys(stored.fields.attendanceRoster.mapValue.fields), ['a']);
+  assert.equal(stored.fields.attendanceRoster, undefined);
+  assert.deepEqual(Object.keys((await raw('eventRosters/polygon')).fields.attendanceRoster.mapValue.fields), ['a']);
   assert.deepEqual(Object.keys(stored.fields.sectionAssignedAt.mapValue.fields), ['2A']);
   assert.equal(stored.fields.createdBy.stringValue,'8uEjAk72BLWKjvnQJEatBdeVAi02');
   await write('attendance/c_event', attendance('c',all),token('c'));
