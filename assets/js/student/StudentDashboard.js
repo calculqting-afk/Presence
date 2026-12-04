@@ -1,3 +1,4 @@
+import { EventRosterRepository } from '../controllers/events/EventRosterRepository.js';
 import { FaceEnrollmentController } from '../controllers/accounts/FaceEnrollmentController.js';
 import { profileFormState, sameProfileForm } from '../core/students/ProfileFormState.js';
 import { DuringAttendancePolicy, duringStatusMarkup } from '../core/attendance/DuringAttendancePolicy.js';
@@ -369,9 +370,9 @@ export class StudentDashboard {
     // Alerts need current/upcoming schedules, not every past event at sign-in.
     // History/summary views retain the complete query and existing behavior.
     const currentViews = ROLE_VIEWS.student.filter(view => !historicalEventViews.includes(view));
-    dashboard.listen('events', currentViews, () => query(collection(db, 'events'), where('checkOutClosesAt', '>=',
+    dashboard.listen('events', currentViews, () => query(collection(db, 'events'), where('rosterPrivacy', '==', true), where('checkOutClosesAt', '>=',
       new Date(`${DailyAttendanceClock.dateKey()}T00:00:00+08:00`))), snapshot => dashboard.receiveEvents('current', snapshot));
-    dashboard.listen('event-history', historicalEventViews, query(collection(db, 'events'), orderBy('openAt', 'asc')), snapshot => dashboard.receiveEvents('history', snapshot));
+    dashboard.listen('event-history', historicalEventViews, query(collection(db, 'events'), where('rosterPrivacy', '==', true), orderBy('openAt', 'asc')), snapshot => dashboard.receiveEvents('history', snapshot));
     dashboard.listen('attendance', ROLE_VIEWS.student, query(collection(db, "attendance"), where("studentUid", "==", currentUser.uid)), snapshot => {
       dashboard.attendanceConfirmed = !snapshot.metadata?.fromCache;
       dashboard.attendanceHasPendingWrites = Boolean(snapshot.metadata?.hasPendingWrites);
@@ -406,16 +407,37 @@ export class StudentDashboard {
     });
   }
   receiveEvents(source, snapshot) {
-    this.eventSources.set(source, { events: snapshot.docs.map(item => ({ id: item.id, ...item.data() })),
+    this.eventSources.set(source, { events: snapshot.docs.map(item => ({ id: item.id, ...item.data(), ...(item.data().rosterId ? { rosterPending: true } : {}) })),
       confirmed: !snapshot.metadata?.fromCache && !snapshot.metadata?.hasPendingWrites });
     this.refreshEventSource();
+    if (snapshot.docs.some(item => item.data().rosterId)) void this.loadEventEligibility(source);
     this.loading?.settle('events');
     this.metrics?.finish('events-first-data');
+  }
+  async loadEventEligibility(source) {
+    if (!currentUser) return;
+    const snapshot = this.eventSources.get(source), uid = currentUser.uid;
+    if (this.eventRosterRepository?.uid !== uid) {
+      this.eventRosterRepository = new EventRosterRepository({ uid,
+        loadEligibility: eventIds => new PasswordResetApi().call('/v1/student/event-eligibility', auth.currentUser, { eventIds }, { forceRefresh: false }) });
+    }
+    try {
+      const events = await this.eventRosterRepository.hydrate(snapshot.events);
+      if (this.eventSources.get(source) !== snapshot || currentUser?.uid !== uid || !this.scope.initialized) return;
+      snapshot.events = events;
+      this.refreshEventSource();
+    } catch (error) {
+      if (this.eventSources.get(source) !== snapshot || !this.scope.initialized) return;
+      const announce = snapshot.confirmed;
+      snapshot.confirmed = false;
+      this.refreshEventSource();
+      if (announce) showDashboardToast('Unable to check event eligibility', error.message);
+    }
   }
   refreshEventSource() {
     const source = this.eventSources.get(historicalEventViews.includes(this.view) ? 'history' : 'current');
     this.events = (source?.events || []).slice().sort((a, b) => eventOpenDate(a) - eventOpenDate(b));
-    this.eventsConfirmed = source?.confirmed === true;
+    this.eventsConfirmed = source?.confirmed === true && this.events.every(event => !event.rosterPending);
     this.eventsById = new Map(this.events.map(event => [event.id, event]));
     this.openPushEvent?.();
     this.correctionRequests?.refreshEvents();

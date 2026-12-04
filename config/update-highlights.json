@@ -1,4 +1,9 @@
 {
+  "1.8.43": [
+    "Private event rosters with account-specific attendance eligibility.",
+    "Cached eligibility checks preserve event and attendance workflows.",
+    "Updated dependencies address published security advisories."
+  ],
   "1.8.42": [
     "Admins can clear leftover face photos so affected students can register again.",
     "Face resets confirm completion before reporting success."

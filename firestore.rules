@@ -167,47 +167,80 @@ service cloud.firestore {
     }
     function validEventAudience(data) {
       let sections = eventSections(data);
-      return !data.keys().hasAny(["audienceSections", "sectionAssignedAt", "rosterVersion"])
+      return !data.keys().hasAny(["audienceSections", "sectionAssignedAt"])
         ? data.audience in ["All students", "Section 1A", "Section 1B", "Section 2A", "Section 2B", "Section 3A", "Section 3B", "Section 4A", "Section 4B"]
-        : (data.keys().hasAll(["audienceSections", "sectionAssignedAt", "rosterVersion", "attendanceRoster", "rosterCapturedAt"])
-          && data.audienceSections is list && data.audienceSections.size() <= 8
-          && data.audienceSections.hasOnly(["1A", "1B", "2A", "2B", "3A", "3B", "4A", "4B"])
-          && data.audienceSections.toSet().size() == data.audienceSections.size()
-          && ((data.audienceSections.size() == 0 && data.audience == "All students")
-            || (data.audienceSections.size() == 1 && data.audience == "Section " + data.audienceSections[0])
-            || (data.audienceSections.size() > 1 && data.audience == "Selected sections"))
-          && data.sectionAssignedAt is map && data.sectionAssignedAt.keys().hasOnly(sections)
-          && data.sectionAssignedAt.keys().hasAll(sections) && validSectionTimes(data.sectionAssignedAt)
-          && data.rosterVersion is int && data.rosterVersion > 0);
+        : validStructuredAudience(data, sections);
+    }
+    function validStructuredAudience(data, sections) {
+      let selected = data.audienceSections;
+      let assigned = data.sectionAssignedAt;
+      return selected is list && selected.size() <= 8
+        && selected.hasOnly(["1A", "1B", "2A", "2B", "3A", "3B", "4A", "4B"])
+        && selected.toSet().size() == selected.size()
+        && ((selected.size() == 0 && data.audience == "All students")
+          || (selected.size() == 1 && data.audience == "Section " + selected[0])
+          || (selected.size() > 1 && data.audience == "Selected sections"))
+        && assigned is map && assigned.keys().toSet() == sections.toSet()
+        && ((request.method == 'update' && assigned.values().hasOnly(
+          resource.data.get('sectionAssignedAt', {}).values().concat([request.time]))) || validSectionTimes(assigned))
+        && data.rosterCapturedAt is timestamp && data.rosterVersion is int && data.rosterVersion > 0;
     }
     function validRosterUpdate(data, before) {
-      return !data.diff(before).affectedKeys().hasAny(["audience", "audienceSections", "sectionAssignedAt", "rosterVersion", "attendanceRoster", "rosterCapturedAt"])
+      return !data.diff(before).affectedKeys().hasAny(["audience", "audienceSections", "sectionAssignedAt", "rosterVersion", "attendanceRoster", "rosterId", "rosterCapturedAt"])
         || (!('checkoutOnlyReopened' in before) && (("audienceSections" in data)
           ? (before.checkOutClosesAt > request.time && data.rosterCapturedAt == request.time
             && data.rosterVersion == (("rosterVersion" in before) ? before.rosterVersion + 1 : 1))
-          : (before.openAt > request.time && data.keys().hasAll(["attendanceRoster", "rosterCapturedAt"]) && data.rosterCapturedAt == request.time)));
+          : (before.openAt > request.time && data.keys().hasAll(["rosterCapturedAt"]) && data.keys().hasAny(["attendanceRoster", "rosterId"]) && data.rosterCapturedAt == request.time)));
+    }
+    function validEventText(data) {
+      return request.method == 'create' ? validNewEventText(data) : validEventTextUpdate(data);
+    }
+    function validEventDescriptionUpdate(data) {
+      return request.method == 'update'
+        && data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'description', 'notes', 'location', 'rosterVersion', 'rosterCapturedAt', 'updatedAt'])
+        && shortText(data.name,160) && shortText(data.description,4000) && shortText(data.location,240)
+        && optionalShortText(data,'notes',4000)
+        && data.rosterCapturedAt is timestamp && data.rosterVersion is int && data.rosterVersion >= 0;
+    }
+    function validNewEventText(data) {
+      return shortText(data.name,160) && shortText(data.type,60) && shortText(data.date,10)
+        && shortText(data.location,240) && shortText(data.timeIn,5) && shortText(data.checkInCutoff,5)
+        && shortText(data.timeOut,5) && shortText(data.checkOutCutoff,5) && shortText(data.description,4000)
+        && optionalShortText(data,'checkInClose',5) && optionalShortText(data,'notes',4000);
+    }
+    function validEventTextUpdate(data) {
+      let changed = data.diff(resource.data).affectedKeys();
+      return (!changed.hasAny(['name']) || shortText(data.name, 160))
+        && (!changed.hasAny(['type']) || shortText(data.type, 60))
+        && (!changed.hasAny(['date']) || shortText(data.date, 10))
+        && (!changed.hasAny(['location']) || shortText(data.location, 240))
+        && (!changed.hasAny(['timeIn']) || shortText(data.timeIn, 5))
+        && (!changed.hasAny(['checkInCutoff']) || shortText(data.checkInCutoff, 5))
+        && (!changed.hasAny(['timeOut']) || shortText(data.timeOut, 5))
+        && (!changed.hasAny(['checkOutCutoff']) || shortText(data.checkOutCutoff, 5))
+        && (!changed.hasAny(['description']) || shortText(data.description, 4000))
+        && (!changed.hasAny(['checkInClose']) || optionalShortText(data, 'checkInClose', 5))
+        && (!changed.hasAny(['notes']) || optionalShortText(data, 'notes', 4000))
+        && data.keys().hasAll(['name','type','date','location','timeIn','checkInCutoff','timeOut','checkOutCutoff','description']);
     }
     function validEvent(data) {
       return data.keys().hasOnly([
           "name", "type", "date", "location", "timeIn", "checkInCutoff", "checkInClose", "timeOut", "checkOutCutoff",
           "audience", "description", "notes", "requiresGeofence", "openAt", "checkInClosesAt", "closeAt",
-          "lateAfterAt", "checkOutClosesAt", "checkoutOnlyReopened", "createdAt", "createdBy", "updatedAt", "attendanceRoster", "rosterCapturedAt", "hasSurvey", "surveyArchived", "audienceSections", "sectionAssignedAt", "rosterVersion", "sessionPeriod", "sessionGroupId", "sessionBaseName", "duringAttendance"
+          "lateAfterAt", "checkOutClosesAt", "checkoutOnlyReopened", "createdAt", "createdBy", "updatedAt", "rosterId", "rosterPrivacy", "rosterCapturedAt", "hasSurvey", "surveyArchived", "audienceSections", "sectionAssignedAt", "rosterVersion", "sessionPeriod", "sessionGroupId", "sessionBaseName", "duringAttendance"
         ])
         // Every required field is read and type-checked below. Missing fields
         // therefore deny the write without a duplicate required-key scan.
-        && (data.name is string && data.name.size() <= 160) && (data.type is string && data.type.size() <= 60) && (data.date is string && data.date.size() <= 10)
-        && (data.location is string && data.location.size() <= 240) && (data.timeIn is string && data.timeIn.size() <= 5) && (data.checkInCutoff is string && data.checkInCutoff.size() <= 5) && (!("checkInClose" in data) || (data.checkInClose is string && data.checkInClose.size() <= 5))
-        && (data.timeOut is string && data.timeOut.size() <= 5) && (data.checkOutCutoff is string && data.checkOutCutoff.size() <= 5)
+        && validEventText(data)
         // Structured audiences below already derive their exact label from
         // validated sections; only legacy audiences need the label allowlist.
         && validEventAudience(data)
-        && (data.description is string && data.description.size() <= 4000) && (!("notes" in data) || (data.notes is string && data.notes.size() <= 4000))
         && data.requiresGeofence is bool
         && (!("hasSurvey" in data) || data.hasSurvey is bool)
         && (!("surveyArchived" in data) || data.surveyArchived is bool)
-        && (("attendanceRoster" in data) == ("rosterCapturedAt" in data))
-        && (!("attendanceRoster" in data) || (data.attendanceRoster is map
-          && data.attendanceRoster.keys().size() <= 5000 && data.rosterCapturedAt is timestamp))
+        && (("rosterId" in data) == ("rosterCapturedAt" in data))
+        && (!("rosterId" in data) || (data.rosterId is string && data.rosterCapturedAt is timestamp))
         && data.openAt is timestamp && (!('lateAfterAt' in data) || data.lateAfterAt is timestamp) && data.checkInClosesAt is timestamp && data.closeAt is timestamp && data.checkOutClosesAt is timestamp
         && (!('checkoutOnlyReopened' in data) || data.checkoutOnlyReopened == true)
         && (!('createdAt' in data) || data.createdAt is timestamp)
@@ -251,10 +284,9 @@ service cloud.firestore {
         || (((!existing && !('checkoutOnlyReopened' in data)) || (existing && validScheduleEdit(data, before)
           && (!before.keys().hasAny(fields) || (hasSession && data.sessionGroupId == before.sessionGroupId
             && (data.sessionPeriod == before.sessionPeriod || (before.openAt > request.time && before.sessionGroupId == eventId))))))
-        && (!hasSession || (data.keys().hasAll(fields)
-          && data.sessionPeriod in ["morning", "afternoon"]
+        && (!hasSession || (((existing && !data.diff(before).affectedKeys().hasAny(fields)) || (data.sessionPeriod in ["morning", "afternoon"]
           && data.sessionBaseName is string && data.sessionBaseName.size() <= 145
-          && data.sessionGroupId is string && data.sessionGroupId.size() <= 128 && data.sessionGroupId.matches('^[A-Za-z0-9_-]+$')
+          && data.sessionGroupId.matches('^[A-Za-z0-9_-]{1,128}$')))
           && (data.sessionPeriod == "morning"
             ? (data.sessionGroupId == eventId
               && (!exists(/databases/$(database)/documents/events/$(eventId + '_afternoon'))
@@ -460,9 +492,15 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/attendance/$(request.auth.uid + "_" + eventId)).data.status == "checked-in"));
     }
 
+    function eventRoster(event) {
+      return "rosterId" in event
+        ? get(/databases/$(database)/documents/eventRosters/$(event.rosterId)).data.attendanceRoster
+        : event.get("attendanceRoster", {});
+    }
     function eligibleForAttendance(event, student, uid) {
-      return ("attendanceRoster" in event)
-        ? ((uid in event.attendanceRoster && (!("audienceSections" in event) || event.attendanceRoster[uid] in eventSections(event))) || (
+      let roster = eventRoster(event);
+      return event.keys().hasAny(["attendanceRoster", "rosterId"])
+        ? ((uid in roster && (!("audienceSections" in event) || roster[uid] in eventSections(event))) || (
           student.active == true
           && student.createdAt is timestamp
           && event.rosterCapturedAt is timestamp
@@ -689,6 +727,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function validPrivateRoster(event, eventId) {
+      return event.rosterPrivacy == true && (!("rosterId" in event) || (event.rosterId == eventId
+        && getAfter(/databases/$(database)/documents/eventRosters/$(eventId)).data.rosterVersion == event.rosterVersion));
+    }
+    function validRosterDocument(data, eventId) {
+      let event = getAfter(/databases/$(database)/documents/events/$(eventId)).data;
+      return data.keys().hasOnly(["eventId", "attendanceRoster", "rosterVersion", "rosterCapturedAt"])
+        && data.eventId == eventId && data.attendanceRoster is map && data.attendanceRoster.size() <= 5000
+        && data.rosterVersion is int && data.rosterVersion >= 0
+        && event.rosterId == eventId && event.rosterVersion == data.rosterVersion
+        && event.rosterCapturedAt == data.rosterCapturedAt
+        && (request.method == "create" || data == resource.data || event.rosterVersion > resource.data.rosterVersion);
+    }
+    match /eventRosters/{eventId} {
+      allow read: if canViewAttendanceReports();
+      allow create, update: if canManageAttendance() && validRosterDocument(request.resource.data, eventId);
+      allow delete: if isSuperAdmin() && recentAdminLogin()
+        && !existsAfter(/databases/$(database)/documents/events/$(eventId));
+    }
+
     match /events/{eventId} {
       // Survey archive metadata does not change the event's schedule or roster.
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["surveyArchived", "updatedAt"])
@@ -697,7 +755,7 @@ service cloud.firestore {
         && request.resource.data.surveyArchived == getAfter(/databases/$(database)/documents/eventSurveys/$(eventId)).data.get("archived", false);
       // Students cannot read legacy events that embed geofence coordinates.
       allow read: if isSuperAdmin() || isHeadAdmin() || isAttendanceAdmin() || isStudentManager()
-        || (isStudent() && !resource.data.keys().hasAll(["geofence"]));
+        || (isStudent() && resource.data.get("rosterPrivacy", false) == true);
       allow create, update: if canManageAttendance()
         // Boundary-only saves must not revalidate an unchanged schedule/roster
         // in the same batch as the polygon and device-session checks.
@@ -708,13 +766,14 @@ service cloud.firestore {
           ? (request.resource.data.requiresGeofence is bool
             && request.resource.data.updatedAt == request.time
             && request.resource.data.requiresGeofence == getAfter(/databases/$(database)/documents/eventGeofences/$(eventId)).data.enabled)
-          : (validEvent(request.resource.data)
+          : ((validEventDescriptionUpdate(request.resource.data) || validEvent(request.resource.data))
             && validSession(request.resource.data, eventId)
+            && validPrivateRoster(request.resource.data, eventId)
             && request.resource.data.openAt < request.resource.data.checkInClosesAt
             && request.resource.data.checkInClosesAt <= request.resource.data.closeAt
             && request.resource.data.closeAt < request.resource.data.checkOutClosesAt
             && (request.method == 'create'
-              ? (request.resource.data.keys().hasAll(["attendanceRoster", "rosterCapturedAt"])
+              ? (request.resource.data.keys().hasAll(["rosterId", "rosterCapturedAt"])
                 && request.resource.data.rosterCapturedAt == request.time)
               : validRosterUpdate(request.resource.data, resource.data))));
       // Deletion is deliberately stricter than event editing. This protects
@@ -1092,8 +1151,8 @@ service cloud.firestore {
       let event = get(/databases/$(database)/documents/events/$(data.eventId)).data;
       return data.eventId is string && data.eventId.size() > 0
         && event.checkOutClosesAt is timestamp && request.time > event.checkOutClosesAt
-        && 'attendanceRoster' in event && event.attendanceRoster is map
-        && data.studentUid in event.attendanceRoster
+        && event.keys().hasAny(['attendanceRoster', 'rosterId'])
+        && data.studentUid in eventRoster(event)
         && (!exists(/databases/$(database)/documents/attendance/$(data.studentUid + '_' + data.eventId))
           || get(/databases/$(database)/documents/attendance/$(data.studentUid + '_' + data.eventId)).data.status == 'absent');
     }

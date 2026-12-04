@@ -15,9 +15,18 @@
     {"collectionGroup":"attendanceCorrectionRequests","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"submittedAt","order":"DESCENDING"}]},
     {"collectionGroup":"attendanceCorrectionRequests","queryScope":"COLLECTION","fields":[{"fieldPath":"studentUid","order":"ASCENDING"},{"fieldPath":"submittedAt","order":"DESCENDING"}]},
     {"collectionGroup":"attendanceCorrectionRequests","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"studentUid","order":"ASCENDING"},{"fieldPath":"submittedAt","order":"DESCENDING"}]},
-    {"collectionGroup":"attendance","queryScope":"COLLECTION","fields":[{"fieldPath":"studentUid","order":"ASCENDING"},{"fieldPath":"eventId","order":"ASCENDING"}]}
+    {"collectionGroup":"attendance","queryScope":"COLLECTION","fields":[{"fieldPath":"studentUid","order":"ASCENDING"},{"fieldPath":"eventId","order":"ASCENDING"}]},
+    { "collectionGroup": "events", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "rosterPrivacy", "order": "ASCENDING" },
+      { "fieldPath": "checkOutClosesAt", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "events", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "rosterPrivacy", "order": "ASCENDING" },
+      { "fieldPath": "openAt", "order": "ASCENDING" }
+    ] }
   ],
   "fieldOverrides": [
+    { "collectionGroup": "eventRosters", "fieldPath": "attendanceRoster", "indexes": [] },
     { "collectionGroup": "faceTemplates", "fieldPath": "embedding", "indexes": [] }
   ]
 }

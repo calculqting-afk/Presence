@@ -1,3 +1,4 @@
+import { EventRosterRepository, stagePrivateEventRoster } from '../controllers/events/EventRosterRepository.js';
 import { FaceEnrollmentReviewController } from '../controllers/accounts/FaceEnrollmentReviewController.js';
 import { profileFormState, sameProfileForm } from '../core/students/ProfileFormState.js';
 import { AttendanceCorrectionHistoryController, AttendanceCorrectionHistoryRepository } from '../controllers/attendance/AttendanceCorrectionHistoryController.js';
@@ -283,7 +284,7 @@ export class AdminDashboard {
     dashboard.fineEligibility = new FineEligibilityService({ summary: dashboard.summaryService,
       loadEvent: async id => {
         const snapshot = await getDocFromServer(doc(db, 'events', id));
-        return snapshot.exists() ? { ...snapshot.data(), id: snapshot.id } : null;
+        return snapshot.exists() ? (await dashboard.loadPrivateEventRosters([{ ...snapshot.data(), id: snapshot.id }]))[0] : null;
       },
       loadAttendance: async (uid, eventId) => (await getDocsFromServer(query(collection(db, 'attendance'), where('studentUid', '==', uid), where('eventId', '==', eventId)))).docs.map(item => item.data())
     });
@@ -672,12 +673,23 @@ export class AdminDashboard {
       if (activeView === "geofence") dashboard.loadGeofenceManager();
       if (["dashboard", "modify-events", "past-events"].includes(activeView)) dashboard.renderAdminEvents();
     });
-    dashboard.listen('events', ['dashboard', 'create', 'modify-events', 'past-events', 'attendance-line', 'assign-fine', 'geofence', 'profile'], query(collection(db, "events"), orderBy("openAt", "asc")), snapshot => {
+    dashboard.listen('events', ['dashboard', 'create', 'modify-events', 'past-events', 'attendance-line', 'assign-fine', 'geofence', 'profile'], query(collection(db, "events"), orderBy("openAt", "asc")), async snapshot => {
+      if (snapshot.metadata?.hasPendingWrites) return;
+      const generation = dashboard.rosterLoadGeneration = (dashboard.rosterLoadGeneration || 0) + 1;
+      dashboard.mascotEventsConfirmed = false;
+      let eventRows;
+      try { eventRows = await dashboard.loadPrivateEventRosters(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))); }
+      catch (error) {
+        if (generation !== dashboard.rosterLoadGeneration || !dashboard.scope.initialized) return;
+        dashboard.mascotEventsConfirmed = false;
+        if (!snapshot.metadata?.fromCache) showDashboardToast('Unable to load participants', error.message);
+        return;
+      }
+      if (generation !== dashboard.rosterLoadGeneration || !dashboard.scope.initialized) return;
       dashboard.mascotEventsConfirmed = !snapshot.metadata?.fromCache && !snapshot.metadata?.hasPendingWrites;
       if (dashboard.mascotEventsConfirmed) dashboard.requestEventsCheckedAt = Date.now();
-      dashboard.events = snapshot.docs.map(item => ({
-        id: item.id,
-        ...item.data(),
+      dashboard.events = eventRows.map(item => ({
+        ...item,
         ...(dashboard.can('manageGeofences') ? {
           geofence: dashboard.geofencesByEventId.get(item.id) || {
             enabled: false
@@ -1921,7 +1933,10 @@ export class AdminDashboard {
     }, {
       merge: true
     }))]);
-    await deleteDoc(doc(db, "events", event.id));
+    const removal = writeBatch(db);
+    removal.delete(doc(db, 'eventRosters', event.id));
+    removal.delete(doc(db, 'events', event.id));
+    await removal.commit();
     return attendanceSnapshot.size;
   }
   async handleEventCardAction(clickEvent) {
@@ -2221,6 +2236,10 @@ export class AdminDashboard {
       const clearFines = dashboard.clearFineData.checked;
       const [eventSnapshot, attendanceSnapshot, dismissedSnapshot, geofenceSnapshot, fineSnapshot] = await Promise.all([clearEvents ? getDocs(collection(db, "events")) : Promise.resolve(null), clearEvents ? getDocs(collection(db, "attendance")) : Promise.resolve(null), clearEvents ? getDocs(collection(db, "dismissedHistory")) : Promise.resolve(null), clearEvents ? getDocs(collection(db, "eventGeofences")) : Promise.resolve(null), clearFines ? getDocs(collection(db, "fines")) : Promise.resolve(null)]);
       await Promise.all([eventSnapshot ? dashboard.writeInBatches(eventSnapshot.docs, (batch, item) => batch.delete(item.ref)) : Promise.resolve(), attendanceSnapshot ? dashboard.writeInBatches(attendanceSnapshot.docs, (batch, item) => batch.delete(item.ref)) : Promise.resolve(), dismissedSnapshot ? dashboard.writeInBatches(dismissedSnapshot.docs, (batch, item) => batch.delete(item.ref)) : Promise.resolve(), geofenceSnapshot ? dashboard.writeInBatches(geofenceSnapshot.docs, (batch, item) => batch.delete(item.ref)) : Promise.resolve(), fineSnapshot ? dashboard.writeInBatches(fineSnapshot.docs, (batch, item) => batch.delete(item.ref)) : Promise.resolve()]);
+      if (clearEvents) {
+        const rosters = await getDocs(collection(db, 'eventRosters'));
+        await dashboard.writeInBatches(rosters.docs, (batch, item) => batch.delete(item.ref));
+      }
       const counts = {
         events: eventSnapshot?.size || 0,
         attendance: attendanceSnapshot?.size || 0,
@@ -2479,7 +2498,7 @@ export class AdminDashboard {
       if (id) {
         const saved = await getDocFromServer(doc(db, 'events', id));
         if (!saved.exists()) throw new Error('This event is unavailable. Refresh the event list.');
-        previousEvent = { ...saved.data(), id };
+        [previousEvent] = await dashboard.loadPrivateEventRosters([{ ...saved.data(), id }]);
         const reason=dashboard.document.querySelector('#eventChangeReason').value.trim();
         if(reason.length<5||reason.length>1000)throw new Error('Enter a reason for the event changes (5–1000 characters).');
         changeReason=reason;
@@ -2495,7 +2514,7 @@ export class AdminDashboard {
         eventReference = id ? doc(db, 'events', id) : doc(collection(db, 'events'));
         if (id && sessionInput.enabled) {
           const saved = await getDocFromServer(doc(db, 'events', EventSessionPolicy.afternoonId(id)));
-          afternoonPrevious = saved.exists() ? saved.data() : undefined;
+          afternoonPrevious = saved.exists() ? (await dashboard.loadPrivateEventRosters([{ ...saved.data(), id: EventSessionPolicy.afternoonId(id) }]))[0] : undefined;
           if ((afternoonPrevious?.rosterVersion ?? null) !== (dashboard.eventSessionEditor.afternoonVersion ?? null)) throw new Error('The afternoon participants changed. Reopen the event before saving.');
         }
         sessionPlan = EventSessionPolicy.prepare({ id: eventReference.id, record, previous: previousEvent, afternoon: afternoonPrevious,
@@ -2526,9 +2545,8 @@ export class AdminDashboard {
     try {
       if (id) {
         const batch = writeBatch(db);
-        batch.set(doc(db, "events", id), record, {
-          // Replace assignment maps, including removed sections and students.
-          mergeFields: Object.keys(record)
+        stagePrivateEventRoster(batch, doc(db, 'events', id), record, {
+          rosterReference: key => doc(db, 'eventRosters', key), deleteField, options: { merge: true }
         });
         batch.set(doc(db, "eventGeofences", id), geofence);
         dashboard.stageEventActivity?.(batch,id,previousEvent,{...previousEvent,...record},changeReason);
@@ -2563,11 +2581,8 @@ export class AdminDashboard {
       } else {
         eventReference ||= doc(collection(db, "events"));
         const batch = writeBatch(db);
-        batch.set(eventReference, {
-          ...record,
-          createdAt: serverTimestamp(),
-          createdBy: currentUser.uid
-        });
+        stagePrivateEventRoster(batch, eventReference, { ...record, createdAt: serverTimestamp(), createdBy: currentUser.uid },
+          { rosterReference: key => doc(db, 'eventRosters', key), deleteField });
         batch.set(doc(db, "eventGeofences", eventReference.id), geofence);
         dashboard.stageEventActivity?.(batch,eventReference.id,null,record,'Event published');
         dashboard.stagePushOutbox?.(batch, eventReference.id);
@@ -2622,11 +2637,18 @@ export class AdminDashboard {
       showDashboardToast("Unable to save event", message);
     }
   }
+  async loadPrivateEventRosters(events) {
+    this.eventRosterRepository ||= new EventRosterRepository({ loadRoster: async id => {
+      const snapshot = await getDocFromServer(doc(db, 'eventRosters', id));
+      return snapshot.exists() ? snapshot.data() : null;
+    } });
+    return this.eventRosterRepository.hydrate(events);
+  }
   stageAfternoonSession(batch, id, plan, previous, geofence) {
     if (!plan?.afternoon) return;
     const reference = doc(db, 'events', EventSessionPolicy.afternoonId(id));
-    if (previous) batch.set(reference, plan.afternoon, { mergeFields: Object.keys(plan.afternoon) });
-    else batch.set(reference, { ...plan.afternoon, createdAt: serverTimestamp(), createdBy: currentUser.uid });
+    stagePrivateEventRoster(batch, reference, previous ? plan.afternoon : { ...plan.afternoon, createdAt: serverTimestamp(), createdBy: currentUser.uid },
+      { rosterReference: key => doc(db, 'eventRosters', key), deleteField, ...(previous ? { options: { merge: true } } : {}) });
     batch.set(doc(db, 'eventGeofences', reference.id), geofence);
     this.stageEventActivity?.(batch,reference.id,previous,previous?{...previous,...plan.afternoon}:plan.afternoon,previous?this.document.querySelector('#eventChangeReason').value.trim():'Afternoon session published');
     this.stagePushOutbox?.(batch, reference.id);

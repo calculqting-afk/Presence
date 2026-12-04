@@ -11,7 +11,7 @@ async function write(path,data,token='owner',allowed=true){const result=await fe
 async function read(path,token,allowed){const result=await fetch(base+'/'+path,{headers:headers(token)});assert.equal(result.ok,allowed,path+' '+await result.text());}
 (async()=>{
  await write('students/'+uid,{uid,active:true,role:'student',firstName:'Dummy',lastName:'Student',mustChangePassword:false});
- await write('events/device-demo',{name:'Dummy event'});
+ await write('events/device-demo',{name:'Dummy event',rosterPrivacy:true});
  await write('attendance/'+uid+'_device-demo',{studentUid:uid,eventId:'device-demo',status:'checked-in',checkedInAt:new Date(Date.now()-60000)});
  const legacy=jwt(uid),current=jwt(uid,{presenceSession:old}),displaced=jwt(uid,{presenceSession:next});
  await read('events/device-demo',legacy,true); // rollout compatibility before enrollment

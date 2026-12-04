@@ -53,7 +53,7 @@ test('fine Rules enforce server end time, roster membership and canonical attend
   const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
   const block = rules.split('function confirmedFineAbsence(data)')[1].split('match /dismissedHistory')[0];
   assert.match(block, /request.time > event.checkOutClosesAt/);
-  assert.match(block, /data.studentUid in event.attendanceRoster/);
+  assert.match(block, /data.studentUid in eventRoster\(event\)/);
   assert.match(block, /!exists\(/);
   assert.match(block, /allow create:[\s\S]*confirmedFineAbsence\(request.resource.data\)/);
   assert.match(block, /request.resource.data.studentUid == resource.data.studentUid/);
