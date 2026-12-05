@@ -54,13 +54,14 @@ export class AttendanceWorkbookController {
     toolbar.className = 'report-toolbar';
     this.node('h2', 'Export attendance workbook', toolbar);
     this.button('Close', toolbar, () => this.close());
-    this.node(
+    const introduction = this.node(
       'p',
-      'One Excel file, one worksheet per selected day and session. Each worksheet includes the event’s assigned participants and all attendance outcomes. PDF filters remain unchanged.',
+      'Choose sessions to export. Each gets its own worksheet with the saved participants and all attendance outcomes.',
       dialog
     );
+    introduction.className = 'workbook-introduction';
     const actions = this.node('div', '', dialog);
-    actions.className = 'report-actions';
+    actions.className = 'report-actions workbook-selection-actions';
     this.button('Select all', actions, () => {
       this.checks.forEach((item) => {
         item.input.checked = true;
@@ -73,6 +74,8 @@ export class AttendanceWorkbookController {
       });
       this.invalidate();
     });
+    this.selectionCount = this.node('span', '', actions);
+    this.selectionCount.className = 'workbook-selection-count';
     const list = this.node('div', '', dialog);
     list.className = 'workbook-session-list';
     this.checks = [];
@@ -86,21 +89,19 @@ export class AttendanceWorkbookController {
     );
     for (const sessions of groups) {
       const group = this.node('fieldset', '', list);
-      this.node(
-        'legend',
-        `${sessions[0].date || 'Date not set'} · ${AttendanceViews.title(sessions[0])}`,
-        group
-      );
+      const legend = this.node('legend', '', group);
+      this.node('span', sessions[0].date || 'Date not set', legend).className =
+        'workbook-event-date';
+      this.node('span', AttendanceViews.title(sessions[0]), legend).className =
+        'workbook-event-title';
       for (const event of sessions) {
         const label = this.node('label', '', group),
           input = this.node('input', '', label);
         input.type = 'checkbox';
         input.checked = initial.has(event.id);
-        this.node(
-          'span',
-          `${AttendanceViews.label(event)} · ${event.timeIn || 'Time not set'} – ${event.timeOut || ''}`,
-          label
-        );
+        const caption = this.node('span', '', label);
+        this.node('strong', AttendanceViews.label(event), caption);
+        this.node('small', `${event.timeIn || 'Time not set'} – ${event.timeOut || ''}`, caption);
         const audience = this.node('p', this.audienceLabel(event), group);
         audience.className = 'workbook-session-audience';
         input.addEventListener('change', () => this.invalidate());
@@ -108,11 +109,13 @@ export class AttendanceWorkbookController {
       }
     }
     const footer = this.node('div', '', dialog);
-    footer.className = 'report-actions';
-    this.previewButton = this.button('Preview selected sessions', footer, () => this.preview());
+    footer.className = 'report-actions workbook-export-actions';
+    this.previewButton = this.button('Preview selection', footer, () => this.preview());
     this.saveButton = this.button('Download Excel', footer, () => this.save());
+    this.saveButton.className = 'primary-button';
     this.saveButton.disabled = true;
     this.status = this.node('p', '', dialog);
+    this.status.className = 'workbook-status';
     this.status.setAttribute('role', 'status');
     this.status.setAttribute('aria-live', 'polite');
     this.previewList = this.node('ul', '', dialog);
@@ -137,7 +140,9 @@ export class AttendanceWorkbookController {
     this.reports = null;
     this.saveButton.disabled = true;
     this.previewList.replaceChildren();
-    this.status.textContent = `${this.checks.filter((item) => item.input.checked).length} session(s) selected. Preview to verify each saved audience. Attendance Line filters do not restrict this workbook.`;
+    const selected = this.checks.filter((item) => item.input.checked).length;
+    this.selectionCount.textContent = `${selected} selected`;
+    this.status.textContent = `${selected} session${selected === 1 ? '' : 's'} selected. Preview to check participants before downloading.`;
   }
   preview() {
     if (this.busy || !this.can()) return;
@@ -212,13 +217,19 @@ export class AttendanceWorkbookController {
             this.reports = reports;
             clearTimeout(this.timeout);
             this.previewList.replaceChildren();
-            for (const report of reports)
-              this.node(
+            for (const report of reports) {
+              const result = this.node(
                 'li',
-                `${report.event.date} · ${report.event.name} · ${report.filters.session} · Attendance participants: ${report.event.audience}${report.event.courseAssignmentConfirmed ? '' : ' · Course assignment not confirmed'}: ${report.rows.length} students — ${report.totals.present} attended, ${report.totals.late} late, ${report.totals.absent} absent, ${report.totals.pending} pending, ${report.totals.review} need review`,
+                `${report.event.name} · Attendance participants: ${report.event.audience}${report.event.courseAssignmentConfirmed ? '' : ' · Course assignment not confirmed'}`,
                 this.previewList
               );
-            this.status.textContent = `Verified: ${reports.length} worksheets, ${count} student rows. Late is included in attended. Missing profile details stay blank. Times are Philippine time. This is a fixed export, not a live spreadsheet.`;
+              this.node(
+                'small',
+                `${report.event.date} · ${report.filters.session} · ${report.rows.length} student${report.rows.length === 1 ? '' : 's'} · ${report.totals.present} attended (${report.totals.late} late) · ${report.totals.absent} absent · ${report.totals.pending} pending · ${report.totals.review} need review`,
+                result
+              );
+            }
+            this.status.textContent = `Verified: ${reports.length} worksheet${reports.length === 1 ? '' : 's'} · ${count} student row${count === 1 ? '' : 's'}. Ready to download.`;
             this.saveButton.disabled = this.busy;
           } catch (error) {
             fail(error.message);

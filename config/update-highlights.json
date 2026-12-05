@@ -1,4 +1,9 @@
 {
+  "1.8.49": [
+    "Cleaner course cards and compact section choices in event setup.",
+    "Refined Excel export layout with clearer session cards and preview summaries.",
+    "Improved mobile spacing while preserving attendance and export rules."
+  ],
   "1.8.48": [
     "Excel exports automatically follow each event's assigned courses and sections.",
     "Older events show when course assignment has not been confirmed.",

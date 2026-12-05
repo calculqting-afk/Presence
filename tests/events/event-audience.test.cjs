@@ -204,7 +204,6 @@ test('course editor preserves legacy audiences until confirmation and supports c
     '#eventSectionChoices': { hidden: false },
     '[data-event-all-courses]': { checked: false },
     '[data-event-audience-summary]': {},
-    '[data-event-legacy-audience]': {},
   };
   const courseBoxes = Policy.courses.map((value) => ({ value, checked: false }));
   const boxes = Policy.courses.flatMap((course) =>
@@ -234,7 +233,7 @@ test('course editor preserves legacy audiences until confirmation and supports c
   editor.set({ audience: 'Section 2A' });
   assert.equal(editor.readGroups(), undefined);
   assert.deepEqual(editor.read(), ['2A']);
-  assert.equal(nodes['[data-event-legacy-audience]'].hidden, false);
+  assert.equal(nodes['[data-event-audience-summary]'].textContent, 'Sections 2A');
   for (const box of courseBoxes) {
     box.checked = box.value === 'BS Info Tech';
   }
