@@ -458,6 +458,7 @@ export class FirebaseGateway {
       if (!roster || roster.rosterVersion !== value.rosterVersion)
         throw new SafeError(409, 'Event participants are unavailable. Refresh and retry.');
       value.attendanceRoster = roster.attendanceRoster;
+      if (value.audienceGroups) value.rosterCourses = roster.rosterCourses || {};
     }
     return value;
   }

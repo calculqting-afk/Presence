@@ -54,7 +54,13 @@ export class AttendanceRecordProjectionService {
       const roster = { ...(event.attendanceRoster || {}) };
       if (Array.isArray(event.audienceSections))
         for (const [uid, section] of Object.entries(roster))
-          if (!EventAudiencePolicy.selected(event).includes(section)) delete roster[uid];
+          if (
+            !EventAudiencePolicy.matches(
+              EventAudiencePolicy.rosterStudent(event, uid, { ...students.get(uid), section }),
+              event
+            )
+          )
+            delete roster[uid];
       const unverified = new Set();
       for (const student of students.values()) {
         if (Object.hasOwn(roster, student.uid) || student.active === false) continue;
@@ -68,13 +74,20 @@ export class AttendanceRecordProjectionService {
       }
       return Object.entries(roster).flatMap(([studentUid, rosterSection]) => {
         const assignmentUnverified = EventAudiencePolicy.addedAfterOpening(
-          { ...students.get(studentUid), uid: studentUid, section: rosterSection },
+          EventAudiencePolicy.rosterStudent(event, studentUid, {
+            ...students.get(studentUid),
+            section: rosterSection,
+          }),
           event
         );
         if (assignmentUnverified) unverified.add(studentUid);
         if (section && rosterSection !== section) return [];
         const student = students.get(studentUid);
-        if (course && CoursePolicy.normalize(student?.course) !== course) return [];
+        if (
+          course &&
+          CoursePolicy.normalize(event.rosterCourses?.[studentUid] || student?.course) !== course
+        )
+          return [];
         const profileMissing = !student;
         if (
           (status === 'absent' &&
@@ -107,6 +120,9 @@ export class AttendanceRecordProjectionService {
             assignmentUnverified,
             profileMissing,
             rosterSection,
+            ...(event.rosterCourses?.[studentUid]
+              ? { studentCourse: event.rosterCourses[studentUid] }
+              : {}),
             studentUid,
             eventId: event.id,
             eventName: event.name,

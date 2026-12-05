@@ -40,6 +40,7 @@ const changeFields = [
   'location',
   'audience',
   'audienceSections',
+  'audienceGroups',
   'description',
 ];
 const responseFields = [

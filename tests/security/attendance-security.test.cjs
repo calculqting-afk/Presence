@@ -309,3 +309,12 @@ test('Firebase config reuses an existing SDK instance even without its runtime g
   assert.equal(module.namespace.db, existing);
   assert.equal(clears, 1);
 });
+
+test('GPS proof rejects course outsiders even when the section and saved UID match', async () => {
+  const f = await fixture();
+  const event = f.store.get('events/event');
+  event.audienceGroups = { 'BS Info Tech': ['2A'] };
+  event.rosterCourses = { student: 'BSA' };
+  await assert.rejects(f.service.location(f.claims, f.body), /assigned|eligible|section/i);
+  assert.equal(f.writes.length, 0);
+});

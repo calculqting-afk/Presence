@@ -27,6 +27,7 @@
   ],
   "fieldOverrides": [
     { "collectionGroup": "eventRosters", "fieldPath": "attendanceRoster", "indexes": [] },
+    { "collectionGroup": "eventRosters", "fieldPath": "rosterCourses", "indexes": [] },
     { "collectionGroup": "faceTemplates", "fieldPath": "embedding", "indexes": [] }
   ]
 }

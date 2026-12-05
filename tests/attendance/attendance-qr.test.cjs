@@ -1173,3 +1173,15 @@ test('QR checkout completes a historical face-scanned check-in without changing 
   assert.ok(saved.checkedOutAt);
   assert.equal(saved.qrCheckedOutBy, 'admin');
 });
+
+test('QR issuance rejects a same-section course outsider and honors captured course for existing participants', async () => {
+  const f = await fixture();
+  const event = f.store.get('events/morning');
+  event.audienceGroups = { 'BS Info Tech': ['2A'] };
+  event.rosterCourses = { student: 'BSA' };
+  await assert.rejects(f.issue(), /assigned|eligible|section/i);
+  event.rosterCourses.student = 'BS Info Tech';
+  f.store.get('students/student').course = 'BSA';
+  const issued = await f.issue();
+  assert.ok(issued.token);
+});

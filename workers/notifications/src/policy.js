@@ -139,6 +139,8 @@ export function revisionData(event) {
     event.checkInClosesAt?.getTime?.(),
     event.rosterVersion,
     event.audienceSections,
+    event.audienceGroups,
+    event.rosterCourses,
     event.attendanceRoster,
     event.checkoutOnlyReopened,
     event.duringAttendance?.id,

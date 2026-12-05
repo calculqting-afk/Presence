@@ -352,3 +352,12 @@ test('retiring face scanning leaves phone During confirmation available for hist
   assert.equal(saved.status, 'checked-in');
   assert.ok(saved.duringAttendance.confirmedAt);
 });
+
+test('During confirmation rejects a same-section student from an unassigned course', async () => {
+  const f = await fixture();
+  const body = await f.enable();
+  const event = f.store.get('events/event');
+  event.audienceGroups = { 'BS Info Tech': ['2A'] };
+  event.rosterCourses = { student: 'BSA' };
+  await assert.rejects(f.service.confirm(f.student, body), /assigned|eligible|section/i);
+});

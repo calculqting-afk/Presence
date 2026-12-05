@@ -573,6 +573,7 @@ export class AdminDashboard {
         events: dashboard.events,
         students: dashboard.students,
         studentsReady: dashboard.studentsLoaded,
+        reportActor: auth.currentUser || currentUser,
       }),
       notify: showDashboardToast,
     });
@@ -808,15 +809,15 @@ export class AdminDashboard {
     dashboard.eventSyncNotice = dashboard.document.querySelector('.notice');
     if (dashboard.eventSyncNotice)
       dashboard.eventSyncNotice.textContent =
-        'All students can view events. Only assigned sections can take attendance. Save group changes to update participants while the event is upcoming or ongoing; closed-event groups stay locked. Late-added groups are reviewed, not automatically marked absent.';
+        'All students can view events. Only assigned courses and sections can take attendance. Save group changes to update participants while the event is upcoming or ongoing; closed-event groups stay locked. Late-added groups are reviewed, not automatically marked absent.';
     dashboard.document.querySelector('#eventAudience').innerHTML =
-      '<option>All students</option><option>Selected sections</option>';
+      '<option value="All students">All students &amp; courses</option><option value="Selected sections">Selected courses and sections</option>';
     dashboard.document.querySelector('label[for="eventAudience"]').textContent =
       'Attendance participants';
     dashboard.scope.mount(
       dashboard.document.querySelector('#eventAudience').closest('.field'),
       'afterend',
-      `<fieldset id="eventSectionChoices" class="field full" hidden><legend>Sections allowed to take attendance</legend><div class="event-section-choices">${EventAudiencePolicy.sections.map((section) => `<label><input type="checkbox" data-event-section value="${section}"> Section ${section}</label>`).join('')}</div><small>Other sections can view the event, but cannot check in or check out without an existing check-in.</small></fieldset>`
+      `<fieldset id="eventSectionChoices" class="field full" hidden><legend>Courses and sections allowed to take attendance</legend><label><input type="checkbox" data-event-all-courses> All courses</label>${EventAudiencePolicy.courses.map((course) => `<fieldset class="event-course-choices"><legend><label><input type="checkbox" data-event-course value="${course}"> ${course}</label></legend><label><input type="checkbox" data-event-all-sections="${course}"> All sections</label><div class="event-section-choices">${EventAudiencePolicy.sections.map((section) => `<label><input type="checkbox" data-event-section data-event-course-section="${course}" value="${section}"> Section ${section}</label>`).join('')}</div></fieldset>`).join('')}<small data-event-legacy-audience hidden>Existing event: course assignment has not been confirmed.</small><p data-event-audience-summary role="status"></p><small>Other groups can view the event. Attendance requires an assigned course and section; existing check-ins can still finish checkout.</small></fieldset>`
     );
     dashboard.eventAudienceEditor = new EventAudienceController({
       document: dashboard.document,
@@ -3141,6 +3142,7 @@ export class AdminDashboard {
       event.date,
       event.location,
       EventAudiencePolicy.selected(event).join(','),
+      JSON.stringify(event.audienceGroups || null),
       event.timeIn,
       event.checkInCutoff,
       event.timeOut,
@@ -4134,20 +4136,32 @@ export class AdminDashboard {
           );
       }
       const sections = dashboard.eventAudienceEditor.read();
+      const groups = dashboard.eventAudienceEditor.readGroups?.();
       if (previousEvent && (isEventFinished(previousEvent) || previousEvent.checkoutOnlyReopened)) {
         if (
           JSON.stringify([...sections].sort()) !==
-          JSON.stringify([...EventAudiencePolicy.selected(previousEvent)].sort())
+            JSON.stringify([...EventAudiencePolicy.selected(previousEvent)].sort()) ||
+          (!EventAudiencePolicy.sameGroups(groups, previousEvent) &&
+            !EventAudiencePolicy.canConfirmLegacyCourses(previousEvent, groups, sections))
         )
           throw new Error(
             'Closed-event groups cannot be changed. Create a new event for additional sections.'
           );
-        record.audience = previousEvent.audience;
+        if (EventAudiencePolicy.canConfirmLegacyCourses(previousEvent, groups, sections))
+          Object.assign(
+            record,
+            EventAudiencePolicy.assignment(dashboard.students, sections, previousEvent, {
+              timestamp: serverTimestamp,
+              groups,
+            })
+          );
+        else record.audience = previousEvent.audience;
       } else
         Object.assign(
           record,
           EventAudiencePolicy.assignment(dashboard.students, sections, previousEvent, {
             timestamp: serverTimestamp,
+            groups,
           })
         );
       if (dashboard.eventSessionEditor) {
@@ -4178,6 +4192,7 @@ export class AdminDashboard {
           ...sessionInput,
           students: dashboard.students,
           sections,
+          groups,
           timestamp: serverTimestamp,
           fromDate: (value) => Timestamp.fromDate(value),
         });

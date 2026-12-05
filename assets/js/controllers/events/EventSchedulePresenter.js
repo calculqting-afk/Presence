@@ -1,3 +1,4 @@
+import { EventAudiencePolicy } from './EventAudiencePolicy.js';
 import { EventSessionPolicy } from './EventSessionPolicy.js';
 import { AttendanceViews } from '../attendance/AttendanceViews.js';
 import { duringTime } from '../../core/attendance/DuringAttendancePolicy.js';
@@ -35,6 +36,10 @@ export class EventSchedulePresenter {
       })
       .join(
         ''
-      )}<p class="event-schedule-location"><span>Location</span>${this.escapeHtml(event.location || 'Not set')}</p>`;
+      )}<p class="event-schedule-location"><span>Location</span>${this.escapeHtml(event.location || 'Not set')}</p><div class="event-participants"><strong>Attendance participants</strong>${EventAudiencePolicy.participantLines(
+      event
+    )
+      .map((line) => `<p>${this.escapeHtml(line)}</p>`)
+      .join('')}</div>`;
   }
 }

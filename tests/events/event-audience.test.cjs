@@ -195,40 +195,206 @@ test('multi-section surveys share the attendance eligibility policy', async () =
   assert.equal(survey.eligible(students[1], event), true);
   assert.equal(survey.eligible(students[2], event), false);
 });
-test('section editor restores legacy selections, saves multiple boxes, and resets to All students', async () => {
+test('course editor preserves legacy audiences until confirmation and supports course-specific section shortcuts', async () => {
   const { EventAudienceController } =
     await import('../../assets/js/controllers/events/EventAudienceController.js');
+  const Policy = await policy();
   const nodes = {
     '#eventAudience': { value: 'All students' },
     '#eventSectionChoices': { hidden: false },
+    '[data-event-all-courses]': { checked: false },
+    '[data-event-audience-summary]': {},
+    '[data-event-legacy-audience]': {},
   };
-  const boxes = ['1A', '1B', '2A', '2B', '3A', '3B', '4A', '4B'].map((value) => ({
-    value,
+  const courseBoxes = Policy.courses.map((value) => ({ value, checked: false }));
+  const boxes = Policy.courses.flatMap((course) =>
+    Policy.sections.map((value) => ({
+      value,
+      checked: false,
+      dataset: { eventCourseSection: course },
+    }))
+  );
+  const allSections = Policy.courses.map((course) => ({
     checked: false,
+    dataset: { eventAllSections: course },
   }));
-  let onChange;
+  const lists = {
+    '[data-event-course]': courseBoxes,
+    '[data-event-section]': boxes,
+    '[data-event-all-sections]': allSections,
+  };
   const editor = new EventAudienceController({
-    document: { querySelector: (id) => nodes[id], querySelectorAll: () => boxes },
+    document: { querySelector: (id) => nodes[id], querySelectorAll: (id) => lists[id] || [] },
     scope: {
-      listen: (_node, _event, callback) => {
-        onChange = callback;
+      listen: (node, type, callback) => {
+        if (node) node.change = callback;
       },
     },
   });
   editor.set({ audience: 'Section 2A' });
-  assert.equal(nodes['#eventAudience'].value, 'Selected sections');
+  assert.equal(editor.readGroups(), undefined);
   assert.deepEqual(editor.read(), ['2A']);
-  assert.equal(nodes['#eventSectionChoices'].hidden, false);
-  boxes.find((box) => box.value === '2B').checked = true;
-  assert.deepEqual(editor.read(), ['2A', '2B']);
-  nodes['#eventAudience'].value = 'All students';
-  onChange();
-  assert.equal(editor.read().length, 8);
-  assert.equal(nodes['#eventSectionChoices'].hidden, true);
+  assert.equal(nodes['[data-event-legacy-audience]'].hidden, false);
+  for (const box of courseBoxes) {
+    box.checked = box.value === 'BS Info Tech';
+  }
+  courseBoxes[0].change();
+  assert.deepEqual(editor.readGroups(), { 'BS Info Tech': ['2A'] });
+  const second = boxes.find(
+    (box) => box.dataset.eventCourseSection === 'BS Info Tech' && box.value === '2B'
+  );
+  second.checked = true;
+  second.change();
+  assert.deepEqual(editor.readGroups(), { 'BS Info Tech': ['2A', '2B'] });
+  assert.equal(boxes.find((box) => box.dataset.eventCourseSection === 'BSA').disabled, true);
+  const all = allSections[0];
+  all.checked = true;
+  all.change();
+  assert.equal(editor.readGroups()['BS Info Tech'].length, 8);
+  nodes['[data-event-all-courses]'].checked = true;
+  nodes['[data-event-all-courses]'].change();
+  assert.equal(Object.keys(editor.readGroups()).length, 4);
   editor.set();
+  assert.deepEqual(editor.readGroups(), {});
   assert.equal(editor.read().length, 8);
+  editor.select.value = 'Selected sections';
+  editor.select.change();
+  for (const box of courseBoxes) box.checked = false;
+  assert.throws(() => editor.readGroups(), /at least one course/);
+});
+
+test('course-section pairs freeze captured courses and deny same-section students in other courses', async () => {
+  const Policy = await policy();
+  const profiles = [
+    { ...students[0], course: 'BSInfo Tech' },
+    { ...students[1], section: '2A', course: 'BSA' },
+    { ...students[2], section: '2B', course: 'BSMB' },
+  ];
+  const fields = Policy.assignment(profiles, ['2A'], null, {
+    now: new Date(100),
+    timestamp: () => stamp(100),
+    groups: { 'BS Info Tech': ['2A'], BSMB: ['2B'] },
+  });
+  const event = { ...original, ...fields };
+  assert.deepEqual(fields.attendanceRoster, { a: '2A', c: '2B' });
+  assert.deepEqual(fields.rosterCourses, { a: 'BS Info Tech', c: 'BSMB' });
+  assert.equal(Policy.canAttend(profiles[0], event), true);
+  assert.equal(Policy.canAttend(profiles[1], event), false);
   assert.equal(
-    boxes.some((box) => box.checked),
+    Policy.canAttend({ ...profiles[0], course: 'BSA', section: '4B' }, event),
+    true,
+    'captured course and section survive profile changes'
+  );
+  assert.equal(
+    Policy.canAttend({ uid: 'new', course: 'BSA', section: '2A', createdAt: stamp(200) }, event),
     false
+  );
+  assert.equal(
+    Policy.canAttend(
+      { uid: 'new', course: 'BS Info Tech', section: '2A', createdAt: stamp(200) },
+      event
+    ),
+    true
+  );
+  assert.deepEqual(Policy.participantLines(event), ['BSIT 2A', 'BSMB 2B']);
+  const { SurveyPolicy } = await import('../../assets/js/controllers/surveys/SurveyPolicy.js');
+  assert.equal(new SurveyPolicy().eligible(profiles[1], event), false);
+  const { AttendanceSummaryService } =
+    await import('../../assets/js/controllers/reports/AttendanceSummaryService.js');
+  const summary = new AttendanceSummaryService({
+    closeDate: () => new Date(2000),
+    checkoutCloseDate: () => new Date(2000),
+    now: () => new Date(3000),
+  });
+  assert.equal(summary.eligibility(profiles[1], event), 'excluded');
+});
+
+test('all-course shortcut includes all four courses and course additions get distinct review timestamps', async () => {
+  const Policy = await policy();
+  const profiles = Policy.courses.map((course, i) => ({
+    uid: String(i),
+    course,
+    section: '2A',
+    createdAt: stamp(1),
+  }));
+  const all = Policy.assignment(profiles, [], null, { timestamp: () => stamp(100), groups: {} });
+  assert.equal(Object.keys(all.attendanceRoster).length, 4);
+  assert.deepEqual(all.audienceSections, []);
+  assert.equal(Policy.label(all), 'All students & courses');
+  assert.deepEqual(Policy.courses, ['BS Info Tech', 'BSA', 'BSMB', 'BSFI']);
+  const before = {
+    ...original,
+    ...Policy.assignment(profiles, [], null, {
+      timestamp: () => stamp(100),
+      groups: { 'BS Info Tech': ['2A'] },
+    }),
+  };
+  const after = {
+    ...before,
+    ...Policy.assignment(profiles, [], before, {
+      now: new Date(1000),
+      timestamp: () => stamp(1000),
+      groups: { 'BS Info Tech': ['2A'], BSA: ['2A'] },
+    }),
+  };
+  assert.equal(Policy.addedAfterOpening(profiles[0], after), false);
+  assert.equal(Policy.addedAfterOpening(profiles[1], after), true);
+  assert.throws(
+    () =>
+      Policy.assignment(profiles, [], null, { timestamp: () => stamp(100), groups: { BSA: [] } }),
+    /at least one valid section/
+  );
+  assert.throws(
+    () =>
+      Policy.assignment(profiles, [], null, {
+        timestamp: () => stamp(100),
+        groups: { Unknown: ['2A'] },
+      }),
+    /valid section/
+  );
+});
+
+test('one-time closed legacy course confirmation narrows existing members without adding newly registered students', async () => {
+  const Policy = await policy();
+  const old = {
+    ...original,
+    audience: 'Selected sections',
+    audienceSections: ['2A', '2B'],
+    checkOutClosesAt: stamp(900),
+    attendanceRoster: { a: '2A', b: '2B' },
+    rosterVersion: 1,
+  };
+  const profiles = [
+    { ...students[0], course: 'BS Info Tech' },
+    { ...students[1], course: 'BSA' },
+    { uid: 'new', section: '2A', course: 'BS Info Tech' },
+  ];
+  const groups = { 'BS Info Tech': ['2A', '2B'] };
+  assert.equal(Policy.canConfirmLegacyCourses(old, groups, ['2A', '2B']), true);
+  const confirmed = Policy.assignment(profiles, ['2A', '2B'], old, {
+    now: new Date(1000),
+    timestamp: () => stamp(1000),
+    groups,
+  });
+  assert.deepEqual(confirmed.attendanceRoster, { a: '2A' });
+  assert.equal(confirmed.rosterVersion, 2);
+  assert.throws(
+    () =>
+      Policy.assignment(profiles, ['2A'], old, {
+        now: new Date(1000),
+        timestamp: () => stamp(1000),
+        groups: { 'BS Info Tech': ['2A'] },
+      }),
+    /Closed/
+  );
+  assert.throws(
+    () =>
+      Policy.assignment(
+        profiles,
+        ['2A', '2B'],
+        { ...old, ...confirmed },
+        { now: new Date(1000), timestamp: () => stamp(1000), groups }
+      ),
+    /Closed/
   );
 });

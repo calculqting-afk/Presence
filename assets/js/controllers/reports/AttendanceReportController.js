@@ -18,7 +18,7 @@ export class AttendanceReportController {
     summary,
     checkoutCloseDate,
     notify,
-    repository = new AttendanceReportRepository(db),
+    repository = new AttendanceReportRepository(db, { getActor: () => context()?.reportActor }),
     service = new AttendanceReportService({ summary, checkoutCloseDate }),
     exporter = new AttendancePdfExporter(),
     files = new AttendanceReportFileService(),
@@ -46,6 +46,10 @@ export class AttendanceReportController {
   }
   initialize() {
     if (!this.scope.initialize()) return;
+    this.scope.listen(this.window, 'presence:device-signing-out', () => {
+      this.close();
+      this.repository.clearCache?.();
+    });
     this.button = this.document.querySelector('#openAttendanceReport');
     if (!this.button) return;
     this.button.hidden = !this.can();
@@ -453,6 +457,7 @@ export class AttendanceReportController {
   }
   dispose() {
     this.close();
+    this.repository.clearCache?.();
     this.scope.dispose();
     this.dialog?.remove();
     this.dialog = null;
