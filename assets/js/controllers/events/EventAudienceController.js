@@ -8,7 +8,6 @@ export class EventAudienceController {
     this.courseBoxes = [...document.querySelectorAll('[data-event-course]')];
     this.allCourses = document.querySelector('[data-event-all-courses]');
     this.summary = document.querySelector('[data-event-audience-summary]');
-    this.legacyNote = document.querySelector('[data-event-legacy-audience]');
     this.confirmed = true;
     scope.listen(this.select, 'change', () => {
       this.confirmed = true;
@@ -57,15 +56,19 @@ export class EventAudienceController {
       if (all) {
         all.disabled = !courseBox.checked;
         all.checked = sections.every((box) => box.checked);
+        all.indeterminate = !all.checked && sections.some((box) => box.checked);
       }
     }
-    if (this.allCourses) this.allCourses.checked = this.courseBoxes.every((box) => box.checked);
-    if (this.legacyNote) this.legacyNote.hidden = this.confirmed;
+    if (this.allCourses) {
+      this.allCourses.checked = this.courseBoxes.every((box) => box.checked);
+      this.allCourses.indeterminate =
+        !this.allCourses.checked && this.courseBoxes.some((box) => box.checked);
+    }
     if (this.summary) {
       try {
         this.summary.textContent = this.confirmed
           ? EventAudiencePolicy.label({ audienceGroups: this.readGroups() })
-          : 'Existing assignment uses sections across all courses. Select courses to confirm a more specific audience.';
+          : EventAudiencePolicy.label(this.original);
       } catch {
         this.summary.textContent = 'Choose courses and at least one section for each.';
       }

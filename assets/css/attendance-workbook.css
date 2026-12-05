@@ -38,3 +38,163 @@
   padding-left: 22px;
   line-height: 1.8;
 }
+.attendance-report-dialog.attendance-workbook-dialog {
+  width: min(1080px, calc(100% - 24px));
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  overflow: hidden;
+}
+.attendance-workbook-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.attendance-workbook-dialog > .report-toolbar {
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.attendance-workbook-dialog .report-toolbar h2 {
+  font-size: 1.1rem;
+}
+.workbook-introduction {
+  margin: 14px 24px 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  flex: 0 0 auto;
+}
+.attendance-workbook-dialog .workbook-selection-actions {
+  margin: 12px 24px;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.workbook-selection-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.attendance-workbook-dialog .workbook-session-list {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  min-height: 100px;
+  max-height: 46dvh;
+  margin: 0 24px;
+  padding: 4px 4px 12px;
+  gap: 12px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.workbook-session-list fieldset {
+  padding: 12px;
+  background: var(--sky);
+  align-self: start;
+}
+.workbook-session-list fieldset:has(input:checked) {
+  border-color: var(--blue);
+}
+.workbook-event-date {
+  display: block;
+  color: var(--muted);
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+.workbook-event-title {
+  display: block;
+  padding-top: 3px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.workbook-session-list label {
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.workbook-session-list label:has(input:checked) {
+  background: var(--surface, var(--white));
+  border-color: var(--line);
+}
+.workbook-session-list label > span {
+  display: grid;
+  gap: 2px;
+}
+.workbook-session-list label strong {
+  font-size: 0.78rem;
+}
+.workbook-session-list label small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.workbook-session-audience {
+  margin: 5px 0 10px 8px;
+  font-size: 0.7rem;
+}
+.attendance-workbook-dialog .workbook-export-actions {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 16px 24px 12px;
+  border-top: 1px solid var(--line);
+}
+.workbook-status {
+  flex: 0 0 auto;
+  margin: 0 24px 14px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.attendance-workbook-dialog > ul {
+  margin: 0 24px 16px;
+  padding: 0;
+  list-style: none;
+  max-height: 18dvh;
+  overflow-y: auto;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.attendance-workbook-dialog > ul:empty {
+  display: none;
+}
+.attendance-workbook-dialog > ul > li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 8px;
+}
+.attendance-workbook-dialog > ul small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7rem;
+  margin-top: 4px;
+}
+@media (max-width: 600px) {
+  .attendance-report-dialog.attendance-workbook-dialog {
+    max-height: calc(100dvh - 20px);
+  }
+  .attendance-workbook-dialog > .report-toolbar {
+    padding: 14px;
+    align-items: center;
+  }
+  .workbook-introduction,
+  .workbook-status {
+    margin-left: 14px;
+    margin-right: 14px;
+  }
+  .attendance-workbook-dialog .workbook-selection-actions {
+    margin: 10px 14px;
+  }
+  .attendance-workbook-dialog .workbook-selection-actions button {
+    flex: 0 1 auto;
+  }
+  .attendance-workbook-dialog .workbook-session-list {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 10px;
+  }
+  .attendance-workbook-dialog .workbook-export-actions {
+    padding: 12px 14px;
+  }
+  .attendance-workbook-dialog > ul {
+    margin-left: 14px;
+    margin-right: 14px;
+  }
+}
