@@ -5,7 +5,7 @@ import {
   groupedLocationData,
   locationOptions,
   filterLocations,
-  selectedHometown
+  selectedHometown,
 } from '../../core/students/HometownLocationPolicy.js';
 
 const CATALOG_URL = new URL('../../../data/hometown/locations.json', import.meta.url);
@@ -23,7 +23,7 @@ export class HometownCatalog {
 
   load() {
     if (!this.#pendingRequest) {
-      this.#pendingRequest = this.fetchCatalog().catch(error => {
+      this.#pendingRequest = this.fetchCatalog().catch((error) => {
         this.#pendingRequest = null;
         throw error;
       });
@@ -33,7 +33,7 @@ export class HometownCatalog {
 
   async fetchCatalog() {
     const response = await this.#fetch(CATALOG_URL, {
-      signal: AbortSignal.timeout(15000)
+      signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) throw new Error('Location lists could not be loaded.');
 
@@ -56,7 +56,7 @@ export class HometownPickerController {
     this.requestId = 0;
 
     this.trigger.addEventListener('click', () => this.open());
-    this.inputs.forEach(input => {
+    this.inputs.forEach((input) => {
       input.addEventListener('change', () => this.refreshField());
     });
     field.closest('form')?.addEventListener('reset', () => {
@@ -70,9 +70,7 @@ export class HometownPickerController {
   }
 
   readFields() {
-    return Object.fromEntries(
-      this.inputs.map(input => [this.inputKey(input), input.value])
-    );
+    return Object.fromEntries(this.inputs.map((input) => [this.inputKey(input), input.value]));
   }
 
   refreshField() {
@@ -127,24 +125,29 @@ export class HometownPickerController {
   bindDialogEvents() {
     this.searchInput.addEventListener('input', () => this.renderOptions());
     this.backButton.addEventListener('click', () => this.goBack());
-    this.dialog.querySelector('.hometown-reset').addEventListener('click', () => this.resetSelection());
+    this.dialog
+      .querySelector('.hometown-reset')
+      .addEventListener('click', () => this.resetSelection());
     this.dialog.querySelector('.hometown-cancel').addEventListener('click', () => this.close());
-    this.dialog.addEventListener('cancel', event => {
+    this.dialog.addEventListener('cancel', (event) => {
       event.preventDefault();
       event.stopPropagation();
       this.close();
     });
-    this.dialog.addEventListener('click', event => this.handleBackdropClick(event));
+    this.dialog.addEventListener('click', (event) => this.handleBackdropClick(event));
     // The parent registration/profile dialog must not handle this dialog's keys.
-    this.dialog.addEventListener('keydown', event => event.stopPropagation());
+    this.dialog.addEventListener('keydown', (event) => event.stopPropagation());
   }
 
   handleBackdropClick(event) {
     if (event.target !== this.dialog) return;
 
     const bounds = this.dialog.getBoundingClientRect();
-    const outside = event.clientX < bounds.left || event.clientX > bounds.right
-      || event.clientY < bounds.top || event.clientY > bounds.bottom;
+    const outside =
+      event.clientX < bounds.left ||
+      event.clientX > bounds.right ||
+      event.clientY < bounds.top ||
+      event.clientY > bounds.bottom;
     if (outside) this.close();
   }
 
@@ -263,9 +266,10 @@ export class HometownPickerController {
   render() {
     this.renderSelectionTrail();
     this.backButton.disabled = this.isLoading && this.currentStep > 0;
-    this.backButton.setAttribute('aria-label', this.currentStep === 0
-      ? 'Close hometown picker'
-      : 'Back to previous location step');
+    this.backButton.setAttribute(
+      'aria-label',
+      this.currentStep === 0 ? 'Close hometown picker' : 'Back to previous location step'
+    );
 
     const stepName = LOCATION_STEPS[this.currentStep].toLowerCase();
     this.searchInput.placeholder = `Search ${stepName}`;
@@ -304,10 +308,13 @@ export class HometownPickerController {
     if (this.isLoading || this.renderedStep === this.currentStep) return;
 
     if (!this.prefersReducedMotion()) {
-      this.optionList.animate?.([
-        { opacity: 0, transform: 'translateY(8px)' },
-        { opacity: 1, transform: 'none' }
-      ], { duration: 180, easing: 'ease-out' });
+      this.optionList.animate?.(
+        [
+          { opacity: 0, transform: 'translateY(8px)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 180, easing: 'ease-out' }
+      );
     }
     this.renderedStep = this.currentStep;
   }
@@ -327,7 +334,12 @@ export class HometownPickerController {
       return;
     }
 
-    const options = locationOptions(this.currentStep, this.regions, this.regionData, this.selectedLocations);
+    const options = locationOptions(
+      this.currentStep,
+      this.regions,
+      this.regionData,
+      this.selectedLocations
+    );
     const matches = filterLocations(options, this.searchInput.value);
     this.status.textContent = matches.length
       ? `${LOCATION_STEPS[this.currentStep]} · ${matches.length} ${matches.length === 1 ? 'option' : 'options'}`
@@ -335,8 +347,11 @@ export class HometownPickerController {
 
     let previousLetter = '';
     for (const location of matches) {
-      const firstLetter = location.name.normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '').slice(0, 1).toLocaleUpperCase();
+      const firstLetter = location.name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .slice(0, 1)
+        .toLocaleUpperCase();
       const headingLetter = firstLetter === previousLetter ? '' : firstLetter;
       this.optionList.append(this.createOption(location, headingLetter));
       previousLetter = firstLetter;
@@ -405,6 +420,6 @@ export class HometownPickerController {
 }
 
 // Each page has one hometown field; its controller owns that field and its dialog.
-globalThis.document?.querySelectorAll('[data-hometown-picker]').forEach(field => {
+globalThis.document?.querySelectorAll('[data-hometown-picker]').forEach((field) => {
   new HometownPickerController(field);
 });

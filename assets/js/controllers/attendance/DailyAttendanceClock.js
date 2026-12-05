@@ -5,8 +5,13 @@ export class DailyAttendanceClock {
   }
   static attendanceRange(events = [], closeDate, now = new Date()) {
     const to = this.dateKey(now);
-    const ongoing = events.filter(event => event.date < to && closeDate(event)?.getTime() >= now.getTime());
-    return { from: ongoing.reduce((date, event) => event.date < date ? event.date : date, to), to };
+    const ongoing = events.filter(
+      (event) => event.date < to && closeDate(event)?.getTime() >= now.getTime()
+    );
+    return {
+      from: ongoing.reduce((date, event) => (event.date < date ? event.date : date), to),
+      to,
+    };
   }
   constructor({ window, document, onDayChange, now = () => new Date() }) {
     Object.assign(this, { window, document, onDayChange, now });
@@ -23,13 +28,20 @@ export class DailyAttendanceClock {
   }
   schedule() {
     this.window.clearTimeout(this.timer);
-    const nextMidnight = Date.parse(`${DailyAttendanceClock.dateKey(this.now())}T00:00:00+08:00`) + 86400000;
-    this.timer = this.window.setTimeout(() => this.check(), Math.max(1, nextMidnight - this.now().getTime()));
+    const nextMidnight =
+      Date.parse(`${DailyAttendanceClock.dateKey(this.now())}T00:00:00+08:00`) + 86400000;
+    this.timer = this.window.setTimeout(
+      () => this.check(),
+      Math.max(1, nextMidnight - this.now().getTime())
+    );
   }
   check() {
     if (!this.initialized) return;
     const day = DailyAttendanceClock.dateKey(this.now());
-    if (day !== this.day) { this.day = day; this.onDayChange(day); }
+    if (day !== this.day) {
+      this.day = day;
+      this.onDayChange(day);
+    }
     this.schedule();
   }
   dispose() {

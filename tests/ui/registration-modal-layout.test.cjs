@@ -8,8 +8,16 @@ test('student registration offers the four requested courses in a required dropd
   const form = html.match(/<form id="registrationForm"[\s\S]*?<\/form>/)?.[0];
   const select = form?.match(/<select name="course" required>([\s\S]*?)<\/select>/)?.[1];
   assert.ok(select, 'Course remains a required form field');
-  const options = [...select.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(match => [match[1], match[2]]);
-  assert.deepEqual(options, [['', 'Choose course'], ['BSA', 'BSA'], ['BS Info Tech', 'BS Info Tech'], ['BSMB', 'BSMB'], ['BSFI', 'BSFI']]);
+  const options = [...select.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(
+    (match) => [match[1], match[2]]
+  );
+  assert.deepEqual(options, [
+    ['', 'Choose course'],
+    ['BSA', 'BSA'],
+    ['BS Info Tech', 'BS Info Tech'],
+    ['BSMB', 'BSMB'],
+    ['BSFI', 'BSFI'],
+  ]);
   assert.doesNotMatch(form, /<input[^>]*name="course"/);
 });
 
@@ -39,11 +47,23 @@ test('registration wizard uses compact inline actions in matching visual and key
   const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
   const form = html.match(/<form id="registrationForm"[\s\S]*?<\/form>/)?.[0];
   assert.ok(form);
-  assert.match(form, /data-close-registration>Cancel<\/button>\s*<button[^>]*data-registration-back[^>]*>Back<\/button>\s*<button[^>]*data-registration-next[^>]*>Next<\/button>\s*<button[^>]*type="submit"[^>]*>Send request<\/button>/);
+  assert.match(
+    form,
+    /data-close-registration>Cancel<\/button>\s*<button[^>]*data-registration-back[^>]*>Back<\/button>\s*<button[^>]*data-registration-next[^>]*>Next<\/button>\s*<button[^>]*type="submit"[^>]*>Send request<\/button>/
+  );
   const css = fs.readFileSync(path.join(__dirname, '../../assets/css/style.css'), 'utf8');
-  assert.match(css, /#registrationForm \.registration-wizard-actions\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*row;[^}]*flex-wrap:\s*wrap/);
-  assert.match(css, /#registrationForm \.registration-wizard-actions > button\s*\{[^}]*width:\s*auto;[^}]*min-height:\s*44px/);
-  assert.match(css, /#registrationForm \.registration-wizard-actions > \[data-close-registration\]\s*\{[^}]*margin-right:\s*auto/);
+  assert.match(
+    css,
+    /#registrationForm \.registration-wizard-actions\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*row;[^}]*flex-wrap:\s*wrap/
+  );
+  assert.match(
+    css,
+    /#registrationForm \.registration-wizard-actions > button\s*\{[^}]*width:\s*auto;[^}]*min-height:\s*44px/
+  );
+  assert.match(
+    css,
+    /#registrationForm \.registration-wizard-actions > \[data-close-registration\]\s*\{[^}]*margin-right:\s*auto/
+  );
   assert.match(css, /#registrationForm \.registration-step-status\s*\{[^}]*margin:\s*0/);
   assert.match(css, /\.dialog \.registration-error\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
 });
@@ -52,7 +72,10 @@ test('registration status uses the same centered actions with Close below Check 
   const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
   const form = html.match(/<form id="registrationStatusForm"[\s\S]*?<\/form>/)?.[0];
   assert.ok(form);
-  assert.match(form, /Check status<\/button>\s*<button[^>]*data-close-registration-status[^>]*>Close<\/button>/);
+  assert.match(
+    form,
+    /Check status<\/button>\s*<button[^>]*data-close-registration-status[^>]*>Close<\/button>/
+  );
   const css = fs.readFileSync(path.join(__dirname, '../../assets/css/style.css'), 'utf8');
   assert.match(css, /\.dialog \.registration-status-result\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
 });

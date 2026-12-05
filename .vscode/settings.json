@@ -1,4 +1,8 @@
 {
+  "[javascript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.formatOnSave": true
+  },
   "files.exclude": {
     "**/node_modules": true,
     "mobile-web": true,
@@ -8,6 +12,13 @@
     "**/.gradle": true,
     "**/.kotlin": true,
     "**/.wrangler": true,
-    "**/*-debug.log*": true
+    "**/*-debug.log*": true,
+    "assets/fonts": true,
+    "assets/images": true,
+    "android": true,
+    "config": true,
+    "functions": true,
+    "workers": true,
+    "tests": true
   }
 }

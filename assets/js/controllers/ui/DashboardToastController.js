@@ -3,13 +3,13 @@ import { mascotMarkup, mascotStateForFeedback, emitMascot } from './PresenceMasc
 export class DashboardToastController {
   constructor({
     document = globalThis.document,
-    schedule = callback => setTimeout(callback, 4200),
-    cancel = timer => clearTimeout(timer)
+    schedule = (callback) => setTimeout(callback, 4200),
+    cancel = (timer) => clearTimeout(timer),
   } = {}) {
     Object.assign(this, {
       document,
       schedule,
-      cancel
+      cancel,
     });
     this.timer = null;
   }
@@ -45,12 +45,17 @@ export class SessionToastFeedback {
   static key = 'presence.authFeedback';
   static messages = {
     login: ['Logged in successfully', 'Welcome to Presence. Your account is ready.'],
-    sessionEnded: ['Session ended', 'Your session moved to another device or requires a new sign-in.'],
-    logout: ['Logged out successfully', 'You have been signed out of Presence.']
+    sessionEnded: [
+      'Session ended',
+      'Your session moved to another device or requires a new sign-in.',
+    ],
+    logout: ['Logged out successfully', 'You have been signed out of Presence.'],
   };
   static save(storage, kind, uid = '', now = Date.now()) {
     if (!this.messages[kind]) return;
-    try { storage?.setItem(this.key, JSON.stringify({ kind, uid, at: now })); } catch {}
+    try {
+      storage?.setItem(this.key, JSON.stringify({ kind, uid, at: now }));
+    } catch {}
   }
   static take(storage, kind, uid = '', now = Date.now()) {
     try {
@@ -58,8 +63,17 @@ export class SessionToastFeedback {
       if (!raw) return null;
       storage.removeItem(this.key);
       const value = JSON.parse(raw);
-      if (value.kind !== kind || value.uid !== uid || !Number.isFinite(value.at) || now < value.at || now - value.at > 60000) return null;
+      if (
+        value.kind !== kind ||
+        value.uid !== uid ||
+        !Number.isFinite(value.at) ||
+        now < value.at ||
+        now - value.at > 60000
+      )
+        return null;
       return this.messages[kind] || null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
 }

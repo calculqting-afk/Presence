@@ -1,4 +1,8 @@
 {
+  "1.8.46": [
+    "Consistent JavaScript formatting for easier maintenance.",
+    "Verified attendance, account, roster and reporting regression checks."
+  ],
   "1.8.45": [
     "Smaller app download by excluding unused preview animations.",
     "Internal photo-registration cleanup and improved Android tests."

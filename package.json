@@ -11,12 +11,15 @@
     "android:open": "cap open android",
     "android:apk": "npm run android:sync && node tools/build-android.cjs",
     "android:beta": "npm run android:sync && node tools/build-android.cjs --beta",
-    "test:emulator": "node tools/run-tests.cjs --emulator"
+    "test:emulator": "node tools/run-tests.cjs --emulator",
+    "format": "prettier --write \"{assets/js,config,mobile,workers,functions,tools,tests,docs}/**/*.{js,cjs}\"",
+    "format:check": "prettier --check \"{assets/js,config,mobile,workers,functions,tools,tests,docs}/**/*.{js,cjs}\""
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.3",
     "esbuild": "^0.28.2",
     "jsqr": "1.4.0",
+    "prettier": "3.10.2",
     "qrcode-generator": "^2.0.4"
   },
   "dependencies": {

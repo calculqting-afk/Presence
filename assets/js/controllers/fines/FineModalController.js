@@ -6,7 +6,7 @@ export class FineModalController {
     title,
     description,
     closeSelector,
-    document = globalThis.document
+    document = globalThis.document,
   }) {
     Object.assign(this, {
       modal,
@@ -14,22 +14,19 @@ export class FineModalController {
       title,
       description,
       closeSelector,
-      document
+      document,
     });
     this.trigger = null;
     this.scope = new ControllerScope();
     this.scope.initialize();
-    document.querySelectorAll(closeSelector).forEach(button => this.scope.listen(button, 'click', () => this.close()));
-    this.scope.listen(modal, 'click', event => {
+    document
+      .querySelectorAll(closeSelector)
+      .forEach((button) => this.scope.listen(button, 'click', () => this.close()));
+    this.scope.listen(modal, 'click', (event) => {
       if (event.target === modal) this.close();
     });
   }
-  open({
-    title,
-    description,
-    markup,
-    trigger
-  }) {
+  open({ title, description, markup, trigger }) {
     this.trigger = trigger;
     this.title.textContent = title;
     this.description.textContent = description;

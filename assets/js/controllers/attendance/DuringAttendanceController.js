@@ -6,7 +6,7 @@ export class DuringAttendanceController {
     Object.assign(this, { document, getEvents, getUser, can, notify, onSaved, api });
   }
   initialize() {
-    this.onClick = event => {
+    this.onClick = (event) => {
       const button = event.target.closest?.('[data-during-event]');
       if (button && this.can('manageEvents')) this.open(button.dataset.duringEvent);
     };
@@ -14,7 +14,7 @@ export class DuringAttendanceController {
   }
   open(eventId) {
     if (this.busy || !this.can('manageEvents')) return;
-    const event = this.getEvents().find(item => item.id === eventId);
+    const event = this.getEvents().find((item) => item.id === eventId);
     if (!event) return;
     this.close();
     const checkpoint = event.duringAttendance;
@@ -33,40 +33,89 @@ export class DuringAttendanceController {
       <div class="during-notice"><strong>For presence review only</strong><p>Missing this checkpoint won’t automatically create a fine.</p></div><p class="during-status" data-status role="status" aria-live="polite"></p></div>
       <footer class="policy-actions during-footer"><button type="button" class="outline-button" data-cancel>Cancel</button><button type="submit" class="primary-button">Save checkpoint</button></footer></form>`;
     dialog.querySelector('[data-close]').onclick = () => this.close();
-    const field = name => dialog.querySelector(`[name="${name}"]`);
+    const field = (name) => dialog.querySelector(`[name="${name}"]`);
     dialog.querySelector('[data-session]').textContent = `${event.name} · ${event.date}`;
     field('enabled').checked = checkpoint?.enabled === true;
     field('label').value = checkpoint?.label || 'Mid-event check';
-    const time = value => Number.isFinite(duringTime(value)) ? new Date(duringTime(value) + 8 * 3600000).toISOString().slice(11, 16) : '';
-    field('opens').value = time(checkpoint?.opensAt); field('closes').value = time(checkpoint?.closesAt);
+    const time = (value) =>
+      Number.isFinite(duringTime(value))
+        ? new Date(duringTime(value) + 8 * 3600000).toISOString().slice(11, 16)
+        : '';
+    field('opens').value = time(checkpoint?.opensAt);
+    field('closes').value = time(checkpoint?.closesAt);
     const locked = checkpoint?.enabled && Date.now() >= duringTime(checkpoint.opensAt);
-    const update = () => { for (const name of ['label','opens','closes']) { field(name).disabled = locked || !field('enabled').checked; field(name).required = field('enabled').checked; } };
-    field('enabled').onchange = update; update();
+    const update = () => {
+      for (const name of ['label', 'opens', 'closes']) {
+        field(name).disabled = locked || !field('enabled').checked;
+        field(name).required = field('enabled').checked;
+      }
+    };
+    field('enabled').onchange = update;
+    update();
     if (locked) {
-      field('enabled').disabled = true; dialog.querySelector('[type="submit"]').disabled = true;
-      dialog.querySelector('[data-status]').textContent = 'This checkpoint has started. Settings are locked.';
+      field('enabled').disabled = true;
+      dialog.querySelector('[type="submit"]').disabled = true;
+      dialog.querySelector('[data-status]').textContent =
+        'This checkpoint has started. Settings are locked.';
     }
     dialog.querySelector('[data-cancel]').onclick = () => this.close();
-    dialog.addEventListener('cancel', e => { if (this.busy) e.preventDefault(); else this.close(); });
-    dialog.querySelector('form').onsubmit = async submit => {
-      submit.preventDefault(); if (this.busy || locked) return;
+    dialog.addEventListener('cancel', (e) => {
+      if (this.busy) e.preventDefault();
+      else this.close();
+    });
+    dialog.querySelector('form').onsubmit = async (submit) => {
+      submit.preventDefault();
+      if (this.busy || locked) return;
       const enabled = field('enabled').checked;
-      const body = { eventId, enabled, revision: checkpoint?.id || '', ...(enabled ? {
-        label: field('label').value.trim(), opensAt: Date.parse(`${event.date}T${field('opens').value}:00+08:00`), closesAt: Date.parse(`${event.date}T${field('closes').value}:00+08:00`)
-      } : {}) };
+      const body = {
+        eventId,
+        enabled,
+        revision: checkpoint?.id || '',
+        ...(enabled
+          ? {
+              label: field('label').value.trim(),
+              opensAt: Date.parse(`${event.date}T${field('opens').value}:00+08:00`),
+              closesAt: Date.parse(`${event.date}T${field('closes').value}:00+08:00`),
+            }
+          : {}),
+      };
       this.busy = true;
       for (const button of dialog.querySelectorAll('button')) button.disabled = true;
       dialog.querySelector('[data-status]').textContent = 'Saving checkpoint…';
       try {
         this.api ||= new PasswordResetApi();
         const result = await this.api.call('/v1/admin/during-attendance', this.getUser(), body);
-        event.duringAttendance = result.checkpoint; this.onSaved?.();
-        this.busy = false; this.close(); this.notify('During attendance saved', enabled ? 'Students with a saved check-in can confirm during the selected window.' : 'During attendance is off for this session.');
-      } catch (error) { dialog.querySelector('[data-status]').textContent = error.message; }
-      finally { this.busy = false; for (const button of dialog.querySelectorAll('button')) button.disabled = false; }
+        event.duringAttendance = result.checkpoint;
+        this.onSaved?.();
+        this.busy = false;
+        this.close();
+        this.notify(
+          'During attendance saved',
+          enabled
+            ? 'Students with a saved check-in can confirm during the selected window.'
+            : 'During attendance is off for this session.'
+        );
+      } catch (error) {
+        dialog.querySelector('[data-status]').textContent = error.message;
+      } finally {
+        this.busy = false;
+        for (const button of dialog.querySelectorAll('button')) button.disabled = false;
+      }
     };
-    this.dialog = dialog; this.document.body.append(dialog); dialog.showModal();
+    this.dialog = dialog;
+    this.document.body.append(dialog);
+    dialog.showModal();
   }
-  close() { if (this.busy) return; this.dialog?.close(); this.dialog?.remove(); this.dialog = null; }
-  dispose() { this.document.removeEventListener('click', this.onClick); this.dialog?.close(); this.dialog?.remove(); this.dialog = null; }
+  close() {
+    if (this.busy) return;
+    this.dialog?.close();
+    this.dialog?.remove();
+    this.dialog = null;
+  }
+  dispose() {
+    this.document.removeEventListener('click', this.onClick);
+    this.dialog?.close();
+    this.dialog?.remove();
+    this.dialog = null;
+  }
 }

@@ -1,0 +1,11 @@
+node_modules/
+**/node_modules/
+assets/vendor/
+mobile-web/
+.android-tools/
+.firebase/
+.git/
+android/
+**/.wrangler/
+**/build/
+**/package-lock.json

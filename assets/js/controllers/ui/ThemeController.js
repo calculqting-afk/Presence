@@ -1,7 +1,10 @@
 // A classic script intentionally runs before styles paint; no Firebase dependency.
 class ThemeController {
-  constructor({ document: pageDocument = document, window: pageWindow = window,
-    getStorage = () => localStorage } = {}) {
+  constructor({
+    document: pageDocument = document,
+    window: pageWindow = window,
+    getStorage = () => localStorage,
+  } = {}) {
     this.document = pageDocument;
     this.window = pageWindow;
     this.getStorage = getStorage;
@@ -29,13 +32,19 @@ class ThemeController {
   }
 
   loadPreference() {
-    try { return this.getStorage().getItem(this.storageKey); }
-    catch { return 'light'; }
+    try {
+      return this.getStorage().getItem(this.storageKey);
+    } catch {
+      return 'light';
+    }
   }
 
   savePreference() {
-    try { this.getStorage().setItem(this.storageKey, this.theme); }
-    catch { /* Storage-blocked browsing still supports switching. */ }
+    try {
+      this.getStorage().setItem(this.storageKey, this.theme);
+    } catch {
+      /* Storage-blocked browsing still supports switching. */
+    }
   }
 
   bindToggle() {
@@ -48,7 +57,9 @@ class ThemeController {
   applyTheme(value) {
     this.theme = value === 'dark' ? 'dark' : 'light';
     this.root.dataset.theme = this.theme;
-    this.document.querySelector('meta[name="theme-color"]')?.setAttribute('content', this.theme === 'dark' ? '#0b1426' : '#f5f9ff');
+    this.document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', this.theme === 'dark' ? '#0b1426' : '#f5f9ff');
     if (!this.button) return;
     const nextTheme = this.theme === 'dark' ? 'light' : 'dark';
     const label = `Switch to ${nextTheme} mode`;
@@ -68,8 +79,11 @@ class ThemeController {
   handleStorageChange(event) {
     if (!this.initialized || (event.key !== this.storageKey && event.key !== null)) return;
     // Ignore changes from unrelated storage areas, such as sessionStorage.
-    try { if (event.storageArea && event.storageArea !== this.getStorage()) return; }
-    catch { return; }
+    try {
+      if (event.storageArea && event.storageArea !== this.getStorage()) return;
+    } catch {
+      return;
+    }
     this.applyTheme(event.newValue);
   }
 

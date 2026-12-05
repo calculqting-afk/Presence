@@ -10,7 +10,9 @@ export class PolicyAgreementController {
   require() {
     if (this.pending) return this.pending;
     this.scope.initialize();
-    this.pending = new Promise(resolve => { this.resolve = resolve; });
+    this.pending = new Promise((resolve) => {
+      this.resolve = resolve;
+    });
     this.document.body.setAttribute('data-policy-required', '');
     this.dialog = this.document.createElement('dialog');
     this.dialog.className = 'policy-agreement';
@@ -24,35 +26,58 @@ export class PolicyAgreementController {
     this.proceed = this.dialog.querySelector('[data-policy-continue]');
     this.retry = this.dialog.querySelector('[data-policy-retry]');
     this.reader = this.dialog.querySelector('[data-policy-reader]');
-    this.scope.listen(this.dialog, 'cancel', event => { event.preventDefault(); this.explain(); });
+    this.scope.listen(this.dialog, 'cancel', (event) => {
+      event.preventDefault();
+      this.explain();
+    });
     this.scope.listen(this.window, 'presence:policy-back', () => this.explain());
-    this.scope.listen(this.dialog.querySelector('form'), 'submit', event => { event.preventDefault(); void this.accept(); });
+    this.scope.listen(this.dialog.querySelector('form'), 'submit', (event) => {
+      event.preventDefault();
+      void this.accept();
+    });
     this.scope.listen(this.retry, 'click', () => void this.verify());
-    this.scope.listen(this.dialog.querySelector('[data-policy-signout]'), 'click', () => void this.leave());
-    this.dialog.querySelectorAll('[data-policy-read]').forEach(button => this.scope.listen(button, 'click', () => {
-      this.dialog.querySelector('iframe').src = `./${button.dataset.policyRead}.html#embedded`;
-      this.reader.hidden = false;
-      this.dialog.querySelector('[data-policy-reader-back]').focus();
-    }));
+    this.scope.listen(
+      this.dialog.querySelector('[data-policy-signout]'),
+      'click',
+      () => void this.leave()
+    );
+    this.dialog.querySelectorAll('[data-policy-read]').forEach((button) =>
+      this.scope.listen(button, 'click', () => {
+        this.dialog.querySelector('iframe').src = `./${button.dataset.policyRead}.html#embedded`;
+        this.reader.hidden = false;
+        this.dialog.querySelector('[data-policy-reader-back]').focus();
+      })
+    );
     this.scope.listen(this.dialog.querySelector('[data-policy-reader-back]'), 'click', () => {
       this.reader.hidden = true;
       this.checkbox.focus();
     });
-    this.scope.listen(this.checkbox, 'change', () => { this.error.textContent = ''; this.checkbox.removeAttribute('aria-invalid'); });
+    this.scope.listen(this.checkbox, 'change', () => {
+      this.error.textContent = '';
+      this.checkbox.removeAttribute('aria-invalid');
+    });
     void this.verify();
     return this.pending;
   }
-  explain() { if (!this.dialog.open) this.dialog.showModal?.(); this.error.textContent = Policy.message; }
+  explain() {
+    if (!this.dialog.open) this.dialog.showModal?.();
+    this.error.textContent = Policy.message;
+  }
   async verify() {
     if (this.busy) return;
-    this.busy = true; this.ready = false;
+    this.busy = true;
+    this.ready = false;
     this.proceed.disabled = this.checkbox.disabled = true;
-    this.retry.hidden = true; this.error.textContent = '';
+    this.retry.hidden = true;
+    this.error.textContent = '';
     this.status.textContent = 'Checking your saved agreement…';
     try {
       const receipt = await this.read();
       if (!this.scope.initialized || this.leaving) return;
-      if (Policy.accepted(receipt, this.uid)) { this.finish(true); return; }
+      if (Policy.accepted(receipt, this.uid)) {
+        this.finish(true);
+        return;
+      }
       this.ready = true;
       this.proceed.disabled = this.checkbox.disabled = false;
       this.status.textContent = 'Your choice is saved to your account.';
@@ -60,43 +85,73 @@ export class PolicyAgreementController {
       this.checkbox.focus({ preventScroll: true });
     } catch {
       if (!this.scope.initialized) return;
-      this.error.textContent = 'Unable to verify your agreement. Check your connection and try again.';
+      this.error.textContent =
+        'Unable to verify your agreement. Check your connection and try again.';
       this.status.textContent = 'Agreement has not been confirmed.';
       this.retry.hidden = false;
       if (!this.dialog.open) this.dialog.showModal?.();
-    } finally { this.busy = false; }
+    } finally {
+      this.busy = false;
+    }
   }
   async accept() {
     if (this.busy || !this.ready || this.leaving) return;
     if (!this.checkbox.checked) {
-      this.explain(); this.checkbox.setAttribute('aria-invalid', 'true'); this.checkbox.focus(); return;
+      this.explain();
+      this.checkbox.setAttribute('aria-invalid', 'true');
+      this.checkbox.focus();
+      return;
     }
     this.busy = true;
     this.proceed.disabled = this.checkbox.disabled = true;
-    this.proceed.textContent = 'Saving…'; this.error.textContent = '';
+    this.proceed.textContent = 'Saving…';
+    this.error.textContent = '';
     try {
       await this.save();
       if (this.scope.initialized && !this.leaving) this.finish(true);
     } catch {
       // Another device/tab may have created the same immutable receipt meanwhile.
-      try { if (Policy.accepted(await this.read(), this.uid)) { if (this.scope.initialized && !this.leaving) this.finish(true); return; } } catch {}
-      if (this.scope.initialized) this.error.textContent = 'Your agreement could not be saved. Check your connection and try again.';
+      try {
+        if (Policy.accepted(await this.read(), this.uid)) {
+          if (this.scope.initialized && !this.leaving) this.finish(true);
+          return;
+        }
+      } catch {}
+      if (this.scope.initialized)
+        this.error.textContent =
+          'Your agreement could not be saved. Check your connection and try again.';
     } finally {
       this.busy = false;
-      if (this.scope.initialized) { this.proceed.disabled = this.checkbox.disabled = false; this.proceed.textContent = 'Continue'; }
+      if (this.scope.initialized) {
+        this.proceed.disabled = this.checkbox.disabled = false;
+        this.proceed.textContent = 'Continue';
+      }
     }
   }
   async leave() {
     if (this.leaving) return;
     this.leaving = true;
-    try { await this.signOut(); this.finish(false); }
-    catch { this.leaving = false; if (this.scope.initialized) { this.error.textContent = 'Unable to sign out. Please try again.'; this.retry.hidden = false; } }
+    try {
+      await this.signOut();
+      this.finish(false);
+    } catch {
+      this.leaving = false;
+      if (this.scope.initialized) {
+        this.error.textContent = 'Unable to sign out. Please try again.';
+        this.retry.hidden = false;
+      }
+    }
   }
   finish(accepted) {
-    const resolve = this.resolve; this.resolve = null;
-    this.scope.dispose(); this.dialog?.close(); this.dialog?.remove();
+    const resolve = this.resolve;
+    this.resolve = null;
+    this.scope.dispose();
+    this.dialog?.close();
+    this.dialog?.remove();
     this.document.body.removeAttribute('data-policy-required');
     resolve?.(accepted);
   }
-  dispose() { this.finish(false); }
+  dispose() {
+    this.finish(false);
+  }
 }

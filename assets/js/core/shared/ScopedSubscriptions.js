@@ -1,7 +1,12 @@
 // Owns listener lifetimes and ignores callbacks from a previous view.
 export class ScopedSubscriptions {
-  constructor({ onError = console.error, isEnabled = () => true, linger = () => 0,
-    schedule = (callback, delay) => setTimeout(callback, delay), cancel = timer => clearTimeout(timer) } = {}) {
+  constructor({
+    onError = console.error,
+    isEnabled = () => true,
+    linger = () => 0,
+    schedule = (callback, delay) => setTimeout(callback, delay),
+    cancel = (timer) => clearTimeout(timer),
+  } = {}) {
     this.entries = new Map();
     this.view = null;
     this.visible = true;
@@ -20,24 +25,39 @@ export class ScopedSubscriptions {
     this.view = view;
     if (this.paused) return;
     for (const [key, entry] of this.entries) {
-      const needed = this.isEnabled(key) && (entry.views.includes('*') || (this.visible && entry.views.includes(view)));
-      if (needed && entry.stopTimer != null) { this.cancel(entry.stopTimer); entry.stopTimer = null; }
+      const needed =
+        this.isEnabled(key) &&
+        (entry.views.includes('*') || (this.visible && entry.views.includes(view)));
+      if (needed && entry.stopTimer != null) {
+        this.cancel(entry.stopTimer);
+        entry.stopTimer = null;
+      }
       if (needed && !entry.unsubscribe) {
         const generation = ++entry.generation;
-        const guard = callback => (...args) => {
-          if (entry.generation === generation) callback(...args);
-        };
+        const guard =
+          (callback) =>
+          (...args) => {
+            if (entry.generation === generation) callback(...args);
+          };
         try {
-          entry.unsubscribe = entry.subscribe(guard, guard(error => this.onError(error, key))) || (() => {});
+          entry.unsubscribe =
+            entry.subscribe(
+              guard,
+              guard((error) => this.onError(error, key))
+            ) || (() => {});
         } catch (error) {
           this.onError(error, key);
         }
       } else if (!needed && entry.unsubscribe) {
         const delay = this.visible && this.isEnabled(key) ? this.linger(key) : 0;
         if (delay > 0) {
-          if (entry.stopTimer == null) entry.stopTimer = this.schedule(() => {
-            entry.stopTimer = null; ++entry.generation; entry.unsubscribe?.(); entry.unsubscribe = null;
-          }, delay);
+          if (entry.stopTimer == null)
+            entry.stopTimer = this.schedule(() => {
+              entry.stopTimer = null;
+              ++entry.generation;
+              entry.unsubscribe?.();
+              entry.unsubscribe = null;
+            }, delay);
           continue;
         }
         ++entry.generation;

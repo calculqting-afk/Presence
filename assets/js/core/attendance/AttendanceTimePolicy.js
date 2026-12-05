@@ -11,10 +11,18 @@ export function attendanceTimeIssue(record, event) {
   const end = attendanceMilliseconds(record?.checkedOutAt);
   if (Number.isFinite(start) && Number.isFinite(end) && end <= start) return 'invalid-duration';
   const day = event?.date || record?.eventDate;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(day || '') &&
-      (Number.isFinite(start) && attendanceDay(start) !== day || Number.isFinite(end) && attendanceDay(end) !== day)) return 'outside-event-date';
+  if (
+    /^\d{4}-\d{2}-\d{2}$/.test(day || '') &&
+    ((Number.isFinite(start) && attendanceDay(start) !== day) ||
+      (Number.isFinite(end) && attendanceDay(end) !== day))
+  )
+    return 'outside-event-date';
   return '';
 }
 export function attendanceReviewLabel(issue) {
-  return issue === 'invalid-duration' ? 'Needs review — invalid duration' : issue === 'outside-event-date' ? 'Needs review — event date mismatch' : '';
+  return issue === 'invalid-duration'
+    ? 'Needs review — invalid duration'
+    : issue === 'outside-event-date'
+      ? 'Needs review — event date mismatch'
+      : '';
 }

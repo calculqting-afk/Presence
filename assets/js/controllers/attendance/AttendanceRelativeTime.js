@@ -3,11 +3,22 @@ export class AttendanceRelativeTime {
   static milliseconds(value) {
     if (value == null) return NaN;
     try {
-      const milliseconds = value.toMillis?.() ?? value.toDate?.()?.getTime?.()
-        ?? (typeof value.getTime === 'function' ? value.getTime() : typeof value === 'number' ? value
-          : typeof value.seconds === 'number' ? value.seconds * 1000 : NaN);
-      return Number.isFinite(milliseconds) && Math.abs(milliseconds) <= 8640000000000000 ? milliseconds : NaN;
-    } catch { return NaN; }
+      const milliseconds =
+        value.toMillis?.() ??
+        value.toDate?.()?.getTime?.() ??
+        (typeof value.getTime === 'function'
+          ? value.getTime()
+          : typeof value === 'number'
+            ? value
+            : typeof value.seconds === 'number'
+              ? value.seconds * 1000
+              : NaN);
+      return Number.isFinite(milliseconds) && Math.abs(milliseconds) <= 8640000000000000
+        ? milliseconds
+        : NaN;
+    } catch {
+      return NaN;
+    }
   }
   static label(milliseconds, action, now = Date.now()) {
     if (!Number.isFinite(milliseconds) || !Number.isFinite(now)) return '';
@@ -27,13 +38,16 @@ export class AttendanceRelativeTime {
     const safeAction = action === 'out' ? 'out' : 'in';
     return `<small class="attendance-time-since" data-attendance-time="${milliseconds}" data-attendance-action="${safeAction}">${this.label(milliseconds, safeAction, now)}</small>`;
   }
-  constructor({ window, document, now = () => Date.now() }) { Object.assign(this, { window, document, now }); }
+  constructor({ window, document, now = () => Date.now() }) {
+    Object.assign(this, { window, document, now });
+  }
   initialize() {
     if (this.initialized) return;
     this.initialized = true;
     this.wake = () => this.refresh();
     this.document.addEventListener('visibilitychange', this.wake);
-    for (const event of ['focus', 'pageshow', 'presence:viewchange']) this.window.addEventListener(event, this.wake);
+    for (const event of ['focus', 'pageshow', 'presence:viewchange'])
+      this.window.addEventListener(event, this.wake);
     this.refresh();
   }
   refresh() {
@@ -41,7 +55,12 @@ export class AttendanceRelativeTime {
     if (!this.initialized || this.document.hidden) return;
     const now = this.now();
     for (const node of this.document.querySelectorAll('[data-attendance-time]')) {
-      if (!node.closest?.('[hidden]')) node.textContent = AttendanceRelativeTime.label(Number(node.dataset.attendanceTime), node.dataset.attendanceAction, now);
+      if (!node.closest?.('[hidden]'))
+        node.textContent = AttendanceRelativeTime.label(
+          Number(node.dataset.attendanceTime),
+          node.dataset.attendanceAction,
+          now
+        );
     }
     this.timer = this.window.setTimeout(() => this.refresh(), 60000);
   }
@@ -49,6 +68,7 @@ export class AttendanceRelativeTime {
     this.initialized = false;
     this.window.clearTimeout(this.timer);
     this.document.removeEventListener('visibilitychange', this.wake);
-    for (const event of ['focus', 'pageshow', 'presence:viewchange']) this.window.removeEventListener(event, this.wake);
+    for (const event of ['focus', 'pageshow', 'presence:viewchange'])
+      this.window.removeEventListener(event, this.wake);
   }
 }

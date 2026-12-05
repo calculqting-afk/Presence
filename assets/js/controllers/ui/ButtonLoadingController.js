@@ -14,7 +14,9 @@ export class ButtonLoadingController {
       ownerDocument.body.append(this.announcer);
     }
   }
-  announce(label) { if (this.announcer) this.announcer.textContent = label; }
+  announce(label) {
+    if (this.announcer) this.announcer.textContent = label;
+  }
   start(key, button, label) {
     if (this.operations.has(key)) return false;
     this.operations.set(key, { label, buttons: new Map() });
@@ -26,14 +28,21 @@ export class ButtonLoadingController {
   attach(key, button) {
     const operation = this.operations.get(key);
     if (!operation || !button) return;
-    if (!operation.buttons.has(button)) operation.buttons.set(button, {
-      html: button.innerHTML, text: button.textContent, disabled: Boolean(button.disabled),
-      busy: button.getAttribute?.('aria-busy'), live: button.getAttribute?.('aria-live')
-    });
+    if (!operation.buttons.has(button))
+      operation.buttons.set(button, {
+        html: button.innerHTML,
+        text: button.textContent,
+        disabled: Boolean(button.disabled),
+        busy: button.getAttribute?.('aria-busy'),
+        live: button.getAttribute?.('aria-live'),
+      });
     this.paint(button, operation.label, true);
   }
   paint(button, label, busy) {
-    const text = String(label).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const text = String(label)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
     button.innerHTML = `${busy ? '<span class="attendance-button-spinner" aria-hidden="true"></span>' : '<span aria-hidden="true">✓</span>'}<span>${text}</span>`;
     button.disabled = true;
     button.classList?.toggle('attendance-button-loading', busy);
@@ -63,12 +72,20 @@ export class ButtonLoadingController {
       else button.textContent = previous.text;
       button.disabled = previous.disabled;
       button.classList?.remove('attendance-button-loading');
-      for (const [name, value] of [['aria-busy', previous.busy], ['aria-live', previous.live]]) {
-        if (value == null) button.removeAttribute?.(name); else button.setAttribute?.(name, value);
+      for (const [name, value] of [
+        ['aria-busy', previous.busy],
+        ['aria-live', previous.live],
+      ]) {
+        if (value == null) button.removeAttribute?.(name);
+        else button.setAttribute?.(name, value);
       }
     }
     this.operations.delete(key);
     if (!this.operations.size) emitMascot(this.document, 'idle', { onlyIfChecking: true });
   }
-  dispose() { for (const key of this.operations.keys()) this.reset(key); this.announcer?.remove(); this.announcer = null; }
+  dispose() {
+    for (const key of this.operations.keys()) this.reset(key);
+    this.announcer?.remove();
+    this.announcer = null;
+  }
 }

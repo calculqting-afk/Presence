@@ -6,7 +6,9 @@ const root = path.resolve(__dirname, '../..');
 
 test('mobile dashboard modals stay centered with viewport-bounded internal scrolling', () => {
   const css = fs.readFileSync(path.join(root, 'assets/css/dashboard.css'), 'utf8');
-  const backdrops = [...css.matchAll(/\.dashboard-modal-backdrop\s*\{([^}]+)\}/g)].map(match => match[1]);
+  const backdrops = [...css.matchAll(/\.dashboard-modal-backdrop\s*\{([^}]+)\}/g)].map(
+    (match) => match[1]
+  );
   assert.match(backdrops[0], /place-items:\s*center/);
   assert.match(backdrops.at(-1), /align-items:\s*center/);
   assert.doesNotMatch(backdrops.at(-1), /align-items:\s*start/);

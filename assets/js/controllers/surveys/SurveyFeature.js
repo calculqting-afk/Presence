@@ -6,10 +6,21 @@ import { SurveyLocationService } from './SurveyLocationService.js?v=20261010-loc
 import { QrCodeLoader } from '../attendance/QrCodeLoader.js';
 
 export function createSurveyFeature({ db, uid, profile, ...options }) {
-  const repository = new SurveyReadRepository({ db, uid, profile, getUser: () => auth.currentUser });
+  const repository = new SurveyReadRepository({
+    db,
+    uid,
+    profile,
+    getUser: () => auth.currentUser,
+  });
   const qrLoader = new QrCodeLoader({ document: options.document, window: options.window });
-  return new SurveyController({ ...options, repository, profile: () => ({ ...profile(), uid }),
+  return new SurveyController({
+    ...options,
+    repository,
+    profile: () => ({ ...profile(), uid }),
     qr: () => qrLoader.load(),
-    locationService: new SurveyLocationService({ loadBoundary: eventId => repository.boundary(eventId) }),
-    deletionService: new SurveyDeletionService({ repository }) });
+    locationService: new SurveyLocationService({
+      loadBoundary: (eventId) => repository.boundary(eventId),
+    }),
+    deletionService: new SurveyDeletionService({ repository }),
+  });
 }

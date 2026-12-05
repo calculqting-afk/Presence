@@ -8,13 +8,14 @@ export function prepareRegistration(document = globalThis.document) {
       link.rel = 'stylesheet';
       link.href = 'assets/css/hometown-picker.css?v=20261101';
       link.onload = resolve;
-      link.onerror = () => { link.remove(); styles.delete(document); reject(Error('Registration styles unavailable.')); };
+      link.onerror = () => {
+        link.remove();
+        styles.delete(document);
+        reject(Error('Registration styles unavailable.'));
+      };
       document.head.append(link);
     });
     styles.set(document, stylesheet);
   }
-  return Promise.all([
-    stylesheet,
-    import('../location/HometownPickerController.js?v=20261101')
-  ]);
+  return Promise.all([stylesheet, import('../location/HometownPickerController.js?v=20261101')]);
 }

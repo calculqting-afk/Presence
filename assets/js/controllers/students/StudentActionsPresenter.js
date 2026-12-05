@@ -6,19 +6,36 @@ export class StudentActionsPresenter {
   }
   render({ uid, hasFaceRegistration, profile = false }) {
     const id = this.escapeHtml(uid);
-    const button = (permission, attribute, label, classes) => this.can(permission)
-      ? `<button class="${classes}" type="button" ${attribute}="${id}">${label}</button>` : '';
+    const button = (permission, attribute, label, classes) =>
+      this.can(permission)
+        ? `<button class="${classes}" type="button" ${attribute}="${id}">${label}</button>`
+        : '';
     const standard = profile ? 'outline-button' : 'small-button';
     return [
       profile
         ? button('editStudents', 'data-edit-student', 'Edit information', 'primary-button')
         : button('viewStudents', 'data-view-student', 'Profile', standard),
-      hasFaceRegistration && profile ? button('resetFace','data-review-face','Manage face registration',standard) : '',
-      hasFaceRegistration ? button('resetFace', 'data-reset-face', profile ? 'Reset face registration' : 'Reset face', profile ? standard : 'small-button danger')
-        : profile ? button('resetFace', 'data-reset-face', 'Check for leftover photo', standard) : '',
+      hasFaceRegistration && profile
+        ? button('resetFace', 'data-review-face', 'Manage face registration', standard)
+        : '',
+      hasFaceRegistration
+        ? button(
+            'resetFace',
+            'data-reset-face',
+            profile ? 'Reset face registration' : 'Reset face',
+            profile ? standard : 'small-button danger'
+          )
+        : profile
+          ? button('resetFace', 'data-reset-face', 'Check for leftover photo', standard)
+          : '',
       button('changePasswords', 'data-password-student', 'Reset password', standard),
-      button('correctStudentId','data-correct-student-id','Correct ID',standard),
-      button('deleteStudents', 'data-delete-student', 'Clear account', profile ? 'small-button danger modal-danger-button' : 'small-button danger')
+      button('correctStudentId', 'data-correct-student-id', 'Correct ID', standard),
+      button(
+        'deleteStudents',
+        'data-delete-student',
+        'Clear account',
+        profile ? 'small-button danger modal-danger-button' : 'small-button danger'
+      ),
     ].join('');
   }
 }
