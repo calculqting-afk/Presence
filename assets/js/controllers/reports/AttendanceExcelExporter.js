@@ -86,7 +86,9 @@ function zip(files) {
   const result = new Uint8Array(offset + directorySize + end.length);
   let position = 0;
   if (result.length > 10 * 1024 * 1024)
-    throw new Error('Excel export exceeds 10 MB. Select a section or narrower filters.');
+    throw new Error(
+      'Excel export exceeds 10 MB. Export fewer sessions or use a narrower detailed report.'
+    );
   for (const part of [...parts, ...central, end]) {
     result.set(part, position);
     position += part.length;
@@ -189,7 +191,7 @@ export class AttendanceExcelExporter {
           schedule.checkOutCutoff || 'Not set',
         ],
         [
-          `Audience: ${report.event.audience} | Course: ${report.filters.course} | Section filter: ${report.filters.section}`,
+          `Attendance participants: ${report.event.audience}${report.event.courseAssignmentConfirmed ? '' : ' · Course assignment not confirmed'}`,
         ],
         [
           'Pending/unverified records are not confirmed absences. Names and sex use current profiles.',

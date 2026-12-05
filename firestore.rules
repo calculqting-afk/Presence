@@ -164,12 +164,10 @@ service cloud.firestore {
         && sections.hasOnly(['1A','1B','2A','2B','3A','3B','4A','4B'])
         && sections.toSet().size() == sections.size();
     }
-    function validCourseGroupTimes(data, course) {
+    function validCourseGroupTimes(data, course, previous) {
       let groups = data.audienceGroups;
       let selected = groups.size() == 0 ? eventSections(data) : groups.get(course, []);
       let times = data.audienceGroupAssignedAt.get(course, {});
-      let previous = exists(/databases/$(database)/documents/events/$(data.rosterId))
-        ? get(/databases/$(database)/documents/events/$(data.rosterId)).data : {};
       let oldTimes = previous.get('audienceGroupAssignedAt', {}).get(course, {}).values()
         .concat(previous.get('sectionAssignedAt', {}).values()).concat([previous.get('rosterCapturedAt', request.time), request.time]);
       return times is map && times.keys().toSet() == selected.toSet()
@@ -181,22 +179,28 @@ service cloud.firestore {
         && data.audienceGroups.keys().hasOnly(['BS Info Tech','BSA','BSMB','BSFI']));
     }
     function validCourseAudienceDetails(data) {
-      return !('audienceGroups' in data) ? !('audienceGroupAssignedAt' in data) : (
-        data.audienceGroups is map && data.audienceGroupAssignedAt is map
+      return !('audienceGroups' in data) ? !('audienceGroupAssignedAt' in data) : validSavedCourseAudience(data);
+    }
+    function validSavedCourseAudience(data) {
+      let previous = exists(/databases/$(database)/documents/events/$(data.rosterId))
+        ? get(/databases/$(database)/documents/events/$(data.rosterId)).data : {};
+      return (data.audienceGroups is map && data.audienceGroupAssignedAt is map
         && data.audienceGroups.keys().hasOnly(['BS Info Tech','BSA','BSMB','BSFI'])
         && data.audienceGroupAssignedAt.keys().hasOnly(['BS Info Tech','BSA','BSMB','BSFI'])
         && (data.audienceGroups.size() == 0 || data.audienceGroupAssignedAt.keys().toSet() == data.audienceGroups.keys().toSet())
         && (data.audienceGroups.size() != 0 || data.audienceGroupAssignedAt.size() == 4)
-        && validCourseGroup(data.audienceGroups,'BS Info Tech') && validCourseGroup(data.audienceGroups,'BSA')
-        && validCourseGroup(data.audienceGroups,'BSMB') && validCourseGroup(data.audienceGroups,'BSFI')
-        && validCourseGroupTimes(data,'BS Info Tech') && validCourseGroupTimes(data,'BSA')
-        && validCourseGroupTimes(data,'BSMB') && validCourseGroupTimes(data,'BSFI')
+        && validSelectedCourse(data, 'BS Info Tech', previous) && validSelectedCourse(data, 'BSA', previous)
+        && validSelectedCourse(data, 'BSMB', previous) && validSelectedCourse(data, 'BSFI', previous)
         && (data.audienceGroups.size() == 0 ? data.audienceSections.size() == 0 :
           eventSections(data).toSet() == data.audienceGroups.get('BS Info Tech', []).toSet()
             .union(data.audienceGroups.get('BSA', []).toSet())
             .union(data.audienceGroups.get('BSMB', []).toSet())
             .union(data.audienceGroups.get('BSFI', []).toSet()))
       );
+    }
+    function validSelectedCourse(data, course, previous) {
+      return (data.audienceGroups.size() > 0 && !(course in data.audienceGroups))
+        || (validCourseGroup(data.audienceGroups, course) && validCourseGroupTimes(data, course, previous));
     }
     function validSectionTimes(times) {
       let current = request.time;
@@ -256,6 +260,18 @@ service cloud.firestore {
         && shortText(data.name,160) && shortText(data.description,4000) && shortText(data.location,240)
         && optionalShortText(data,'notes',4000)
         && data.rosterCapturedAt is timestamp && data.rosterVersion is int && data.rosterVersion >= 0;
+    }
+    function validCourseOnlyUpdate(data) {
+      // Schedule, section boundary and session identity are unchanged. The
+      // private-roster write validates the complete course map in this batch.
+      return request.method == 'update' && 'audienceGroups' in data
+        && data.diff(resource.data).affectedKeys().hasOnly([
+          'audienceGroups', 'audienceGroupAssignedAt', 'rosterVersion', 'rosterCapturedAt', 'updatedAt'])
+        && validCourseAudience(data)
+        && data.updatedAt == request.time && data.rosterCapturedAt == request.time
+        && data.rosterVersion == resource.data.get('rosterVersion', 0) + 1
+        && !('checkoutOnlyReopened' in resource.data)
+        && (resource.data.checkOutClosesAt > request.time || !('audienceGroups' in resource.data));
     }
     function validNewEventText(data) {
       return shortText(data.name,160) && shortText(data.type,60) && shortText(data.date,10)
@@ -334,7 +350,7 @@ service cloud.firestore {
       let fields = ["sessionPeriod", "sessionGroupId", "sessionBaseName"];
       let hasSession = data.keys().hasAny(fields);
       // A roster revision alone cannot change the session or its schedule.
-      return (existing && data.diff(before).affectedKeys().hasOnly(["rosterVersion", "rosterCapturedAt", "sectionAssignedAt", "updatedAt"]))
+      return (existing && data.diff(before).affectedKeys().hasOnly(["rosterVersion", "rosterCapturedAt", "sectionAssignedAt", "audienceGroups", "audienceGroupAssignedAt", "updatedAt"]))
         || (((!existing && !('checkoutOnlyReopened' in data)) || (existing && validScheduleEdit(data, before)
           && (!before.keys().hasAny(fields) || (hasSession && data.sessionGroupId == before.sessionGroupId
             && (data.sessionPeriod == before.sessionPeriod || (before.openAt > request.time && before.sessionGroupId == eventId))))))
@@ -829,6 +845,8 @@ service cloud.firestore {
           ? (request.resource.data.requiresGeofence is bool
             && request.resource.data.updatedAt == request.time
             && request.resource.data.requiresGeofence == getAfter(/databases/$(database)/documents/eventGeofences/$(eventId)).data.enabled)
+          : validCourseOnlyUpdate(request.resource.data)
+            ? validPrivateRoster(request.resource.data, eventId)
           : ((validEventDescriptionUpdate(request.resource.data) || validEvent(request.resource.data))
             && validSession(request.resource.data, eventId)
             && validPrivateRoster(request.resource.data, eventId)

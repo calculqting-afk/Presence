@@ -612,7 +612,7 @@ test('multi-session selector gates on server verification, invalidates changes, 
     events: [event],
     students,
     studentsReady: true,
-    filters: { event: event.id, status: 'late', search: 'Ana' },
+    filters: { event: event.id, course: 'BSA', section: '4B', status: 'late', search: 'Ana' },
   };
   let receive,
     stopped = 0,
@@ -648,6 +648,8 @@ test('multi-session selector gates on server verification, invalidates changes, 
     },
   });
   controller.open();
+  assert.equal(controller.course, undefined);
+  assert.equal(controller.section, undefined);
   controller.preview();
   await controller.save();
   assert.equal(delivered, 0);
@@ -1342,7 +1344,7 @@ test('selected-section workbook automatically follows the event audience without
   controller.close();
 });
 
-test('Excel worksheet heading identifies the assigned sections and chosen export course', async () => {
+test('Excel session heading shows the saved audience and legacy course warning instead of filter controls', async () => {
   const { AttendanceExcelExporter } =
     await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
   const service = await serviceAt();
@@ -1352,9 +1354,9 @@ test('Excel worksheet heading identifies the assigned sections and chosen export
   });
   const parts = excelParts(await new AttendanceExcelExporter().generateSessions([report]));
   const xml = parts.get('xl/worksheets/sheet1.xml');
-  assert.match(xml, /Audience: Sections 2A, 2B/);
-  assert.match(xml, /Course: BS Info Tech/);
-  assert.doesNotMatch(xml, /Section filter: All sections/);
+  assert.match(xml, /Attendance participants: Sections 2A, 2B/);
+  assert.match(xml, /Course assignment not confirmed/);
+  assert.doesNotMatch(xml, /Course:|Section filter:/);
 });
 
 test('reopening exports reuses only recent actor-scoped rosters after server event verification', async () => {
@@ -1487,4 +1489,117 @@ test('saved course audience automatically scopes Excel reports and retains histo
   );
   assert.match(xml, /BSIT 2A, 2B/);
   assert.doesNotMatch(xml, />Outside</);
+});
+
+test('workbook exports independent saved audiences despite conflicting Attendance Line filters', async () => {
+  const { AttendanceWorkbookController } =
+    await import('../../assets/js/controllers/reports/AttendanceWorkbookController.js');
+  const { AttendanceExcelExporter } =
+    await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
+  const profiles = students.map((student) => ({
+    ...student,
+    course: student.uid === 'b' ? 'BSA' : 'BS Info Tech',
+  }));
+  const sessions = [
+    {
+      ...event,
+      id: 'a-it',
+      name: 'IT assembly',
+      audienceSections: ['2A', '2B'],
+      audienceGroups: { 'BS Info Tech': ['2A', '2B'] },
+      attendanceRoster: { a: '2A', c: '2B' },
+      rosterCourses: { a: 'BS Info Tech', c: 'BS Info Tech' },
+    },
+    {
+      ...event,
+      id: 'b-bsa',
+      name: 'BSA assembly',
+      audienceSections: ['2A'],
+      audienceGroups: { BSA: ['2A'] },
+      attendanceRoster: { b: '2A' },
+      rosterCourses: { b: 'BSA' },
+    },
+    { ...event, id: 'c-legacy', name: 'Legacy assembly', audienceSections: ['2A', '2B'] },
+    {
+      ...event,
+      id: 'd-all',
+      name: 'School assembly',
+      audienceSections: [],
+      audienceGroups: {},
+      rosterCourses: { a: 'BS Info Tech', b: 'BSA', c: 'BS Info Tech' },
+    },
+  ];
+  const document = element(),
+    createdTags = [];
+  document.body = element();
+  document.createElement = (tag) => {
+    createdTags.push(tag);
+    return element();
+  };
+  const context = {
+    events: sessions,
+    students: profiles,
+    studentsReady: true,
+    filters: { event: 'all', course: 'BSFI', section: '4B', status: 'late', search: 'no match' },
+  };
+  let receive,
+    reads = 0;
+  const controller = new AttendanceWorkbookController({
+    document,
+    context: () => context,
+    can: () => true,
+    online: () => true,
+    repository: {
+      watchSessions: (_sessions, _ids, callback) => {
+        reads++;
+        receive = callback;
+        return () => {};
+      },
+    },
+    service: await serviceAt('2026-10-18T12:00:00Z'),
+  });
+  controller.open();
+  assert.equal(
+    createdTags.includes('select'),
+    false,
+    'Excel must not render course or section dropdowns'
+  );
+  const audienceNotes = controller.dialog.children
+    .flatMap((node) => node.children)
+    .flatMap((node) => node.children)
+    .filter((node) => node.className === 'workbook-session-audience');
+  assert.equal(audienceNotes.length, 4);
+  assert.match(audienceNotes[2].textContent, /Course assignment not confirmed/);
+  assert.doesNotMatch(audienceNotes[3].textContent, /Course assignment not confirmed/);
+  for (const choice of controller.checks) choice.input.checked = true;
+  controller.preview();
+  receive({ kind: 'event', events: sessions, exists: true, verified: true });
+  receive({ kind: 'attendance', records: [], verified: true });
+  assert.equal(reads, 1, 'Audience display must reuse the existing verified session request');
+  assert.equal(Boolean(controller.saveButton.disabled), false, controller.status.textContent);
+  assert.deepEqual(
+    controller.reports.map((report) => report.rows.map((row) => row.studentUid).sort()),
+    [['a', 'c'], ['b'], ['a', 'b', 'c'], ['a', 'b', 'c']]
+  );
+  assert.deepEqual(
+    controller.reports.map((report) => report.event.courseAssignmentConfirmed),
+    [true, true, false, true]
+  );
+  assert.match(
+    controller.previewList.children[0].textContent,
+    /Attendance participants: BSIT 2A, 2B/
+  );
+  assert.match(controller.previewList.children[2].textContent, /Course assignment not confirmed/);
+  const parts = excelParts(
+    await new AttendanceExcelExporter().generateSessions(controller.reports)
+  );
+  const sheets = [1, 2, 3, 4].map((index) => parts.get(`xl/worksheets/sheet${index}.xml`));
+  assert.match(sheets[0], /Attendance participants: BSIT 2A, 2B/);
+  assert.match(sheets[1], /Attendance participants: BSA 2A/);
+  assert.match(sheets[2], /Sections 2A, 2B · Course assignment not confirmed/);
+  assert.match(sheets[3], /Attendance participants: All students &amp; courses/);
+  for (const index of [0, 1, 3])
+    assert.doesNotMatch(sheets[index], /Course assignment not confirmed/);
+  for (const sheet of sheets) assert.doesNotMatch(sheet, /Course:|Section filter:/);
+  controller.close();
 });
