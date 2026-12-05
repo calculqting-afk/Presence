@@ -19,6 +19,8 @@
     "config": true,
     "functions": true,
     "workers": true,
-    "tests": true
+    "tests": true,
+    ".prettierignore": true,
+    ".prettierrc.json": true
   }
 }
