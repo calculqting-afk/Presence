@@ -2,7 +2,7 @@ import { SafeError } from './firebase.js';
 import { ResetService, isSuperAuthority } from './service.js';
 
 export class FaceEnrollmentService {
-  constructor(db, { now=Date.now, reference, id=()=>crypto.randomUUID() }={}) { Object.assign(this,{db,now,reference,id}); }
+  constructor(db, { now=Date.now, reference }={}) { Object.assign(this,{db,now,reference}); }
   async access(claims, body, recent=false) {
     const actor=await new ResetService(this.db,this.now).authenticate(claims,recent);
     const profile=await this.db.get('students/'+claims.sub);
