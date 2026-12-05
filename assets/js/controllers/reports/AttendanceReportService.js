@@ -363,6 +363,7 @@ export class AttendanceReportService {
         date: safe(event.date),
         location: safe(event.location),
         audience: safe(EventAudiencePolicy.label(event)),
+        courseAssignmentConfirmed: Boolean(event.audienceGroups),
         time: safe([event.timeIn, event.timeOut].filter(Boolean).join(' - ')),
         schedule: this.schedule(event),
       },

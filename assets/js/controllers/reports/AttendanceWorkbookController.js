@@ -1,5 +1,5 @@
 import { AttendanceViews } from '../attendance/AttendanceViews.js';
-import { CoursePolicy } from '../../core/students/CoursePolicy.js';
+import { EventAudiencePolicy } from '../events/EventAudiencePolicy.js';
 
 // The selector never trusts paginated Attendance Line rows. Every selected real
 // session is independently verified through the existing report repository.
@@ -56,26 +56,8 @@ export class AttendanceWorkbookController {
     this.button('Close', toolbar, () => this.close());
     this.node(
       'p',
-      'One Excel file, one worksheet per selected day and session. Includes attended, late and absent students. PDF filters remain unchanged.',
+      'One Excel file, one worksheet per selected day and session. Each worksheet includes the event’s assigned participants and all attendance outcomes. PDF filters remain unchanged.',
       dialog
-    );
-    const filters = this.node('div', '', dialog);
-    filters.className = 'workbook-filters';
-    this.course = this.select(
-      'Course',
-      [
-        ...new Set(
-          context.students.map((student) => CoursePolicy.normalize(student.course)).filter(Boolean)
-        ),
-      ].sort(),
-      context.filters.course,
-      filters
-    );
-    this.section = this.select(
-      'Section',
-      [...new Set(context.students.map((student) => student.section).filter(Boolean))].sort(),
-      context.filters.section,
-      filters
     );
     const actions = this.node('div', '', dialog);
     actions.className = 'report-actions';
@@ -119,6 +101,8 @@ export class AttendanceWorkbookController {
           `${AttendanceViews.label(event)} · ${event.timeIn || 'Time not set'} – ${event.timeOut || ''}`,
           label
         );
+        const audience = this.node('p', this.audienceLabel(event), group);
+        audience.className = 'workbook-session-audience';
         input.addEventListener('change', () => this.invalidate());
         this.checks.push({ event, input });
       }
@@ -136,23 +120,14 @@ export class AttendanceWorkbookController {
       event.preventDefault();
       this.close();
     });
-    this.course.addEventListener('change', () => this.invalidate());
-    this.section.addEventListener('change', () => this.invalidate());
     this.onOffline = () => this.invalidate();
     this.window?.addEventListener('offline', this.onOffline);
     this.invalidate();
     dialog.showModal();
     this.previewButton.focus();
   }
-  select(title, values, selected, parent) {
-    const label = this.node('label', title, parent),
-      select = this.node('select', '', label);
-    for (const value of ['', ...values]) {
-      const option = this.node('option', value || `All ${title.toLowerCase()}s`, select);
-      option.value = value;
-    }
-    select.value = selected || '';
-    return select;
+  audienceLabel(event) {
+    return `Attendance participants: ${EventAudiencePolicy.label(event)}${event.audienceGroups ? '' : ' · Course assignment not confirmed'}`;
   }
   invalidate() {
     this.version++;
@@ -162,7 +137,7 @@ export class AttendanceWorkbookController {
     this.reports = null;
     this.saveButton.disabled = true;
     this.previewList.replaceChildren();
-    this.status.textContent = `${this.checks.filter((item) => item.input.checked).length} session(s) selected. Preview to verify all student rows. Search and attendance-status filters are excluded so all attendance outcomes are included.`;
+    this.status.textContent = `${this.checks.filter((item) => item.input.checked).length} session(s) selected. Preview to verify each saved audience. Attendance Line filters do not restrict this workbook.`;
   }
   preview() {
     if (this.busy || !this.can()) return;
@@ -179,11 +154,7 @@ export class AttendanceWorkbookController {
     }
     const version = this.version,
       events = this.context().events;
-    const filters = {
-      course: this.course.value,
-      section: this.section.value,
-      sort: 'last-name-asc',
-    };
+    const filters = { sort: 'last-name-asc' };
     let verifiedEvents, verifiedRecords;
     const fail = (message) => {
       if (version !== this.version || !this.dialog) return;
@@ -237,16 +208,14 @@ export class AttendanceWorkbookController {
             );
             const count = reports.reduce((sum, report) => sum + report.rows.length, 0);
             if (count > 5000)
-              throw new Error(
-                'More than 5,000 student rows. Select fewer sessions or a course/section.'
-              );
+              throw new Error('More than 5,000 student rows. Select fewer sessions.');
             this.reports = reports;
             clearTimeout(this.timeout);
             this.previewList.replaceChildren();
             for (const report of reports)
               this.node(
                 'li',
-                `${report.event.date} · ${report.event.name} · ${report.filters.session}: ${report.rows.length} students — ${report.totals.present} attended, ${report.totals.late} late, ${report.totals.absent} absent, ${report.totals.pending} pending, ${report.totals.review} need review`,
+                `${report.event.date} · ${report.event.name} · ${report.filters.session} · Attendance participants: ${report.event.audience}${report.event.courseAssignmentConfirmed ? '' : ' · Course assignment not confirmed'}: ${report.rows.length} students — ${report.totals.present} attended, ${report.totals.late} late, ${report.totals.absent} absent, ${report.totals.pending} pending, ${report.totals.review} need review`,
                 this.previewList
               );
             this.status.textContent = `Verified: ${reports.length} worksheets, ${count} student rows. Late is included in attended. Missing profile details stay blank. Times are Philippine time. This is a fixed export, not a live spreadsheet.`;

@@ -79,7 +79,7 @@ async function read(path, auth, allowed = true) {
   const result = await fetch(base + '/' + path, { headers: { Authorization: 'Bearer ' + auth } });
   assert.equal(result.ok, allowed, path + ': ' + (await result.text()));
 }
-async function privateEvent(id, event, auth, allowed = true) {
+async function privateEvent(id, event, auth, allowed = true, extraWrites = []) {
   const { attendanceRoster, rosterCourses, ...schedule } = event;
   const items = [
     ['events/' + id, { ...schedule, rosterId: id, rosterPrivacy: true }],
@@ -94,7 +94,7 @@ async function privateEvent(id, event, auth, allowed = true) {
       },
     ],
   ];
-  const writes = items.map(([path, data]) => {
+  const writes = [...items, ...extraWrites].map(([path, data]) => {
     const transforms = [],
       fields = value(data, transforms).mapValue.fields;
     return {
@@ -240,6 +240,7 @@ async function privateEvent(id, event, auth, allowed = true) {
   await privateEvent('all', all, token('head'));
   const staggered = {
     ...event,
+    createdAt: date(-864000000),
     rosterCapturedAt: date(-5000),
     sectionAssignedAt: { '2A': date(-20000), '2B': date(-10000) },
     audienceGroupAssignedAt: {
@@ -258,6 +259,28 @@ async function privateEvent(id, event, auth, allowed = true) {
     },
     token('head')
   );
+  const nextStaggered = {
+    ...staggered,
+    rosterVersion: 3,
+    rosterCapturedAt: SERVER,
+    updatedAt: SERVER,
+  };
+  for (const patch of [
+    { audienceGroups: { Unknown: ['2A', '2B'] } },
+    { audienceGroups: { 'BS Info Tech': ['2A', '9Z'], BSMB: ['2B'] } },
+    { audienceGroupAssignedAt: { 'BS Info Tech': { '2A': date(-20000) } } },
+    { audienceGroupAssignedAt: { ...staggered.audienceGroupAssignedAt, BSA: {} } },
+    {
+      audienceGroupAssignedAt: {
+        ...staggered.audienceGroupAssignedAt,
+        BSMB: { '2B': date(86400000) },
+      },
+    },
+    { rosterCourses: { it: 'BS Info Tech' } },
+    { rosterVersion: 2 },
+  ])
+    await privateEvent('staggered', { ...nextStaggered, ...patch }, token('head'), false);
+  await privateEvent('staggered', nextStaggered, token('it'), false);
   await write(
     'eventRosters/course',
     {
@@ -317,6 +340,7 @@ async function privateEvent(id, event, auth, allowed = true) {
   await write('attendance/it_course', checkout, token('it'));
   const legacy = {
     ...event,
+    createdAt: date(-7200000),
     audienceGroups: undefined,
     audienceGroupAssignedAt: undefined,
     rosterCourses: undefined,
@@ -337,6 +361,140 @@ async function privateEvent(id, event, auth, allowed = true) {
     updatedAt: SERVER,
   };
   await privateEvent('closed-legacy', confirmed, token('head'));
+  const { activityRecord, activitySnapshot } =
+    await import('../../assets/js/controllers/admin/ActivityRecordPolicy.js');
+  const historical = {
+    ...legacy,
+    name: 'Pasko sa SLSU-BC 2026 — Afternoon',
+    sessionPeriod: 'afternoon',
+    sessionGroupId: 'historical-afternoon',
+    sessionBaseName: 'Pasko sa SLSU-BC 2026',
+    date: '2026-12-01',
+    timeIn: '15:00',
+    checkInCutoff: '16:50',
+    timeOut: '19:15',
+    checkOutCutoff: '20:00',
+    openAt: new Date('2026-12-01T07:00:00Z'),
+    checkInClosesAt: new Date('2026-12-01T08:50:00Z'),
+    closeAt: new Date('2026-12-01T11:15:00Z'),
+    checkOutClosesAt: new Date('2026-12-01T12:00:00Z'),
+    requiresGeofence: true,
+  };
+  const narrowed = {
+    ...historical,
+    ...Object.fromEntries(
+      [
+        'audienceGroups',
+        'audienceGroupAssignedAt',
+        'rosterCourses',
+        'attendanceRoster',
+        'rosterCapturedAt',
+        'rosterVersion',
+        'updatedAt',
+      ].map((key) => [key, confirmed[key]])
+    ),
+  };
+  await privateEvent('historical-afternoon', historical, 'owner');
+  const boundary = {
+    enabled: true,
+    type: 'polygon',
+    address: 'Campus',
+    vertices: [
+      { latitude: 10, longitude: 124 },
+      { latitude: 10.001, longitude: 124 },
+      { latitude: 10.002, longitude: 124.001 },
+      { latitude: 10.001, longitude: 124.002 },
+      { latitude: 10, longitude: 124.001 },
+    ],
+  };
+  await write('eventGeofences/historical-afternoon', boundary, 'owner');
+  await write(
+    'attendance/it_historical-afternoon',
+    {
+      ...attendance('it'),
+      eventId: 'historical-afternoon',
+      checkedInAt: historical.openAt,
+      attendedAt: historical.openAt,
+    },
+    'owner'
+  );
+  const savedAttendance = await (
+    await fetch(base + '/attendance/it_historical-afternoon', {
+      headers: { Authorization: 'Bearer owner' },
+    })
+  ).json();
+  await privateEvent('historical-afternoon', narrowed, token('head'), true, [
+    ['eventGeofences/historical-afternoon', boundary],
+    [
+      'eventPushOutbox/historical-afternoon',
+      { eventId: 'historical-afternoon', pending: true, requestedAt: SERVER },
+    ],
+    [
+      'activityLogs/course-confirmation',
+      activityRecord({
+        action: 'event-updated',
+        actorUid: 'head',
+        eventId: 'historical-afternoon',
+        eventName: narrowed.name,
+        reason: 'Confirm assigned courses',
+        before: activitySnapshot('event', historical),
+        after: activitySnapshot('event', narrowed),
+        createdAt: SERVER,
+      }),
+    ],
+  ]);
+  const preservedAttendance = await (
+    await fetch(base + '/attendance/it_historical-afternoon', {
+      headers: { Authorization: 'Bearer owner' },
+    })
+  ).json();
+  assert.deepEqual(
+    preservedAttendance,
+    savedAttendance,
+    'Course confirmation must not rewrite attendance.'
+  );
+  for (const [id, actor, groups] of [
+    ['historical-super', '8uEjAk72BLWKjvnQJEatBdeVAi02', { 'BS Info Tech': ['2A', '2B'] }],
+    [
+      'historical-all-courses',
+      'head',
+      Object.fromEntries(
+        ['BS Info Tech', 'BSA', 'BSMB', 'BSFI'].map((course) => [course, ['2A', '2B']])
+      ),
+    ],
+  ]) {
+    const before = { ...historical, sessionGroupId: id };
+    const after = {
+      ...narrowed,
+      sessionGroupId: id,
+      audienceGroups: groups,
+      audienceGroupAssignedAt: Object.fromEntries(
+        Object.keys(groups).map((course) => [
+          course,
+          confirmed.audienceGroupAssignedAt['BS Info Tech'],
+        ])
+      ),
+    };
+    await privateEvent(id, before, 'owner');
+    await write('eventGeofences/' + id, boundary, 'owner');
+    await privateEvent(id, after, token(actor), true, [
+      ['eventGeofences/' + id, boundary],
+      ['eventPushOutbox/' + id, { eventId: id, pending: true, requestedAt: SERVER }],
+      [
+        'activityLogs/' + id,
+        activityRecord({
+          action: 'event-updated',
+          actorUid: actor,
+          eventId: id,
+          eventName: after.name,
+          reason: 'Confirm assigned courses',
+          before: activitySnapshot('event', before),
+          after: activitySnapshot('event', after),
+          createdAt: SERVER,
+        }),
+      ],
+    ]);
+  }
   await privateEvent('closed-legacy', { ...confirmed, rosterVersion: 3 }, token('head'), false);
   await privateEvent('closed-legacy-bad', legacy, 'owner');
   await privateEvent(

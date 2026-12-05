@@ -1,4 +1,9 @@
 {
+  "1.8.48": [
+    "Excel exports automatically follow each event's assigned courses and sections.",
+    "Older events show when course assignment has not been confirmed.",
+    "Cleaner participant labels and a fix for saving legacy course confirmation."
+  ],
   "1.8.47": [
     "Assign attendance by course and section, with an all-students shortcut.",
     "Attendance cards and exports show the assigned participants.",
