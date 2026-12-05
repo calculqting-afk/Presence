@@ -20,6 +20,7 @@ export class AttendanceReportService {
       event.timeIn,
       event.timeOut,
       EventAudiencePolicy.selected(event).join(','),
+      JSON.stringify(event.audienceGroups || null),
     ]
       .map((value) =>
         String(value || '')
@@ -95,6 +96,11 @@ export class AttendanceReportService {
     };
   }
   snapshot({ event, records, students, filters = {}, verifiedAt }) {
+    if (
+      event.rosterId &&
+      (!event.attendanceRoster || (event.audienceGroups && !event.rosterCourses))
+    )
+      throw new Error('Wait for the assigned student roster to be verified before exporting.');
     const now = this.now(),
       closes = this.checkoutCloseDate(event);
     if (!closes || !Number.isFinite(+closes))
@@ -124,7 +130,26 @@ export class AttendanceReportService {
       )
         unique.set(key, { ...record, eventId: event.id });
     }
-    const actual = [...unique.values()];
+    const actual = [...unique.values()].filter((record) => {
+      const section =
+        event.attendanceRoster?.[record.studentUid] ??
+        record.rosterSection ??
+        record.section ??
+        byUid.get(record.studentUid)?.section;
+      const sections = EventAudiencePolicy.selected(event);
+      return (
+        (sections.length === 8 || sections.includes(section)) &&
+        (!event.audienceGroups ||
+          EventAudiencePolicy.matches(
+            EventAudiencePolicy.rosterStudent(event, record.studentUid, {
+              ...byUid.get(record.studentUid),
+              section,
+              course: record.studentCourse || byUid.get(record.studentUid)?.course,
+            }),
+            event
+          ))
+      );
+    });
     const projection = new AttendanceRecordProjectionService({
       getEvents: () => [event],
       getStudents: () => students,
@@ -149,7 +174,10 @@ export class AttendanceReportService {
         if (
           !unique.has(uid) &&
           (!Array.isArray(event.audienceSections) ||
-            EventAudiencePolicy.selected(event).includes(section))
+            EventAudiencePolicy.matches(
+              EventAudiencePolicy.rosterStudent(event, uid, { ...byUid.get(uid), section }),
+              event
+            ))
         )
           projected.push({
             studentUid: uid,
@@ -232,7 +260,12 @@ export class AttendanceReportService {
           ),
           sex: GenderPolicy.normalize(student?.gender ?? student?.sex),
           course: AttendanceReportService.clean(
-            CoursePolicy.normalize(record.studentCourse || student?.course || 'Unavailable')
+            CoursePolicy.normalize(
+              event.rosterCourses?.[record.studentUid] ||
+                student?.course ||
+                record.studentCourse ||
+                'Unavailable'
+            )
           ),
           section: AttendanceReportService.clean(
             event.attendanceRoster?.[record.studentUid] ??
@@ -335,7 +368,12 @@ export class AttendanceReportService {
       },
       filters: {
         session: AttendanceViews.label(event),
-        section: safe(filters.section || 'All sections'),
+        section: safe(
+          filters.section ||
+            (EventAudiencePolicy.selected(event).length < 8
+              ? EventAudiencePolicy.selected(event).join(', ')
+              : 'All sections')
+        ),
         course: safe(filters.course || 'All courses'),
         status: safe(filters.status || 'All statuses'),
         search: safe(filters.search || ''),
@@ -348,7 +386,7 @@ export class AttendanceReportService {
       timezone: 'Asia/Manila',
       closed,
       duplicateCount: records.length - unique.size,
-      note: `${closed ? 'Event closed.' : 'Event not final. Pending students are not automatically absent.'} ${records.length - unique.size} duplicate attendance record(s) consolidated. Late and completed counts may overlap with present. Names/course use the current profile; section uses the event roster when available.`,
+      note: `Attendance participants: ${EventAudiencePolicy.label(event)}. ${unique.size - actual.length} saved record(s) outside the current audience excluded from this report. ${closed ? 'Event closed.' : 'Event not final. Pending students are not automatically absent.'} ${records.length - unique.size} duplicate attendance record(s) consolidated. Late and completed counts may overlap with present. Names/course use the current profile; section uses the event roster when available.`,
       filtered: Boolean(filters.section || filters.course || filters.status || filters.search),
     };
   }

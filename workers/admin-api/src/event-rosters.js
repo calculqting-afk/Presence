@@ -29,6 +29,7 @@ export class EventRosterService {
         return {
           eventId,
           rosterVersion: roster.rosterVersion,
+          ...(roster.rosterCourses ? { course: roster.rosterCourses[claims.sub] || null } : {}),
           section: EventAudiencePolicy.sections.includes(section) ? section : null,
         };
       })

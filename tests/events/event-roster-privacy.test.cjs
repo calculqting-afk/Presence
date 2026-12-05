@@ -234,3 +234,49 @@ test('migration preserves roster and schedule exactly with concurrency precondit
   );
   assert.throws(() => migrationWrites(event, {}), /already exists/);
 });
+
+test('course snapshots remain private and student eligibility caching stores only the own course', async () => {
+  const { EventRosterRepository, stagePrivateEventRoster } =
+    await import('../../assets/js/controllers/events/EventRosterRepository.js');
+  const writes = [];
+  const record = {
+    rosterVersion: 1,
+    rosterCapturedAt: 'stamp',
+    audienceGroups: { 'BS Info Tech': ['2A'] },
+    attendanceRoster: { a: '2A', b: '2A' },
+    rosterCourses: { a: 'BS Info Tech', b: 'BSA' },
+  };
+  stagePrivateEventRoster(
+    { set: (ref, data) => writes.push({ ref, data }) },
+    { id: 'event' },
+    record,
+    { rosterReference: (id) => ({ id }) }
+  );
+  assert.equal(writes[1].data.rosterCourses, undefined);
+  assert.deepEqual(writes[0].data.rosterCourses, record.rosterCourses);
+  let calls = 0;
+  const values = new Map();
+  const storage = { getItem: (k) => values.get(k), setItem: (k, v) => values.set(k, v) };
+  const event = {
+    id: 'event',
+    rosterId: 'event',
+    rosterVersion: 1,
+    audienceGroups: record.audienceGroups,
+    audienceSections: ['2A'],
+  };
+  const options = {
+    uid: 'a',
+    storage,
+    loadEligibility: async () => {
+      calls++;
+      return {
+        entries: [{ eventId: 'event', rosterVersion: 1, section: '2A', course: 'BS Info Tech' }],
+      };
+    },
+  };
+  const hydrated = (await new EventRosterRepository(options).hydrate([event]))[0];
+  assert.deepEqual(hydrated.rosterCourses, { a: 'BS Info Tech' });
+  assert.equal(JSON.stringify([...values.values()]).includes('BSA'), false);
+  await new EventRosterRepository(options).hydrate([event]);
+  assert.equal(calls, 1);
+});

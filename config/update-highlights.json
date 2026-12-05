@@ -1,4 +1,9 @@
 {
+  "1.8.47": [
+    "Assign attendance by course and section, with an all-students shortcut.",
+    "Attendance cards and exports show the assigned participants.",
+    "Private roster caching reduces repeated export reads."
+  ],
   "1.8.46": [
     "Consistent JavaScript formatting for easier maintenance.",
     "Verified attendance, account, roster and reporting regression checks."

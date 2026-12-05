@@ -135,6 +135,7 @@ export class EventSessionPolicy {
     times,
     students,
     sections,
+    groups,
     timestamp,
     fromDate,
     now = new Date(),
@@ -215,7 +216,9 @@ export class EventSessionPolicy {
     ) {
       if (
         JSON.stringify([...sections].sort()) !==
-        JSON.stringify([...EventAudiencePolicy.selected(afternoon)].sort())
+          JSON.stringify([...EventAudiencePolicy.selected(afternoon)].sort()) ||
+        (!EventAudiencePolicy.sameGroups(groups, afternoon) &&
+          !EventAudiencePolicy.canConfirmLegacyCourses(afternoon, groups, sections))
       )
         throw new Error('Closed afternoon-session groups cannot be changed.');
       for (const key of [
@@ -223,14 +226,22 @@ export class EventSessionPolicy {
         'rosterCapturedAt',
         'audienceSections',
         'sectionAssignedAt',
+        'audienceGroups',
+        'audienceGroupAssignedAt',
+        'rosterCourses',
         'rosterVersion',
       ])
         delete secondary[key];
       secondary.audience = afternoon.audience;
+      if (EventAudiencePolicy.canConfirmLegacyCourses(afternoon, groups, sections))
+        Object.assign(
+          secondary,
+          EventAudiencePolicy.assignment(students, sections, afternoon, { now, timestamp, groups })
+        );
     } else
       Object.assign(
         secondary,
-        EventAudiencePolicy.assignment(students, sections, afternoon, { now, timestamp })
+        EventAudiencePolicy.assignment(students, sections, afternoon, { now, timestamp, groups })
       );
     return { primary, afternoon: secondary };
   }

@@ -28,6 +28,7 @@ export function activitySnapshot(kind, data) {
         ].map((field) => [field, data[field] || ''])
       ),
       audienceSections: data.audienceSections || [],
+      ...(data.audienceGroups ? { audienceGroups: data.audienceGroups } : {}),
     };
   if (kind === 'role') return { role: data.role || 'student' };
   return {

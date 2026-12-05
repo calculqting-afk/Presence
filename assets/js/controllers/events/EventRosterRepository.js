@@ -1,3 +1,4 @@
+import { CoursePolicy } from '../../core/students/CoursePolicy.js';
 // Full rosters stay in Firestore's restricted collection. Students receive only
 // their own entry from the authenticated API, cached by the roster revision.
 export class EventRosterRepository {
@@ -5,6 +6,7 @@ export class EventRosterRepository {
     Object.assign(this, { loadRoster, loadEligibility, uid, storage, now });
     this.cache = new Map();
     this.pending = new Map();
+    this.courseCache = new Map();
     this.storedEntries = new Map();
     if (!loadRoster && uid) {
       try {
@@ -22,6 +24,7 @@ export class EventRosterRepository {
             ) {
               this.storedEntries.set(entry.key, entry);
               this.cache.set(entry.key, entry.section ? { [uid]: entry.section } : {});
+              if (entry.course) this.courseCache.set(entry.key, { [uid]: entry.course });
             }
           }
         }
@@ -30,9 +33,14 @@ export class EventRosterRepository {
       }
     }
   }
-  persistOwnEntry(key, section) {
+  persistOwnEntry(key, section, course) {
     if (this.loadRoster || !this.uid) return;
-    this.storedEntries.set(key, { key, section, expiresAt: this.now() + 1800000 });
+    this.storedEntries.set(key, {
+      key,
+      section,
+      ...(course ? { course } : {}),
+      expiresAt: this.now() + 1800000,
+    });
     try {
       this.storage?.setItem(
         'presence-event-eligibility-v1',
@@ -55,8 +63,12 @@ export class EventRosterRepository {
     for (const event of privateEvents) {
       const key = this.key(event),
         saved = this.storedEntries.get(key);
-      if (saved && saved.expiresAt <= this.now()) {
+      if (
+        (saved && saved.expiresAt <= this.now()) ||
+        (event.audienceGroups && this.cache.get(key)?.[this.uid] && !this.courseCache.has(key))
+      ) {
         this.cache.delete(key);
+        this.courseCache.delete(key);
         this.storedEntries.delete(key);
       }
     }
@@ -69,7 +81,10 @@ export class EventRosterRepository {
           const roster = await this.loadRoster(event.rosterId);
           if (!roster || roster.rosterVersion !== event.rosterVersion)
             throw Error('Event participants changed. Refresh and try again.');
+          if (event.audienceGroups && !roster.rosterCourses)
+            throw Error('Event course assignment is unavailable. Refresh and retry.');
           this.cache.set(this.key(event), roster.attendanceRoster);
+          this.courseCache.set(this.key(event), roster.rosterCourses || {});
         })();
         this.pending.set(this.key(event), promise);
       }
@@ -83,7 +98,14 @@ export class EventRosterRepository {
             if (!own || own.rosterVersion !== event.rosterVersion)
               throw Error('Event participants changed. Refresh and try again.');
             this.cache.set(this.key(event), own.section ? { [this.uid]: own.section } : {});
-            this.persistOwnEntry(this.key(event), own.section || null);
+            const course = CoursePolicy.normalize(own.course);
+            if (event.audienceGroups && own.section && !course)
+              throw Error('Event course assignment is unavailable. Refresh and retry.');
+            this.courseCache.set(
+              this.key(event),
+              own.section && course ? { [this.uid]: course } : {}
+            );
+            this.persistOwnEntry(this.key(event), own.section || null, course);
           }
         })();
         for (const event of batch) this.pending.set(this.key(event), promise);
@@ -101,7 +123,14 @@ export class EventRosterRepository {
     if (failed) throw failed.reason;
     return events.map((event) =>
       event.rosterId
-        ? { ...event, attendanceRoster: this.cache.get(this.key(event)), rosterPending: false }
+        ? {
+            ...event,
+            attendanceRoster: this.cache.get(this.key(event)),
+            ...(event.audienceGroups
+              ? { rosterCourses: this.courseCache.get(this.key(event)) || {} }
+              : {}),
+            rosterPending: false,
+          }
         : event
     );
   }
@@ -113,13 +142,14 @@ export function stagePrivateEventRoster(
   record,
   { rosterReference, deleteField, options } = {}
 ) {
-  const { attendanceRoster, rosterPending, ...publicRecord } = record;
+  const { attendanceRoster, rosterCourses, rosterPending, ...publicRecord } = record;
   publicRecord.rosterPrivacy = true;
   if (attendanceRoster) {
     publicRecord.rosterId = reference.id;
     batch.set(rosterReference(reference.id), {
       eventId: reference.id,
       attendanceRoster,
+      ...(rosterCourses ? { rosterCourses } : {}),
       rosterVersion: record.rosterVersion || 0,
       rosterCapturedAt: record.rosterCapturedAt,
     });

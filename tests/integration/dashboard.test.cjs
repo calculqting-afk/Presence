@@ -1287,10 +1287,16 @@ test('real admin save atomically publishes session events, geofences and push ou
     document: browser.document,
     can: () => true,
     studentsLoaded: true,
-    students: [{ uid: 'a', active: true, section: '2A' }],
+    students: [
+      { uid: 'a', active: true, section: '2A', course: 'BS Info Tech' },
+      { uid: 'outside', active: true, section: '2A', course: 'BSA' },
+    ],
     events: [],
     eventForm: { dataset: {} },
-    eventAudienceEditor: { read: () => ['2A'] },
+    eventAudienceEditor: {
+      read: () => ['2A'],
+      readGroups: () => ({ 'BS Info Tech': ['2A'] }),
+    },
     eventSessionEditor: {
       read: () => ({ enabled, mode, times: ['13:00', '14:00', '16:00', '17:00'] }),
     },
@@ -1322,6 +1328,18 @@ test('real admin save atomically publishes session events, geofences and push ou
   assert.equal(afternoon.sessionPeriod, 'afternoon');
   assert.equal(afternoon.timeIn, '13:00');
   assert.equal(afternoon.attendanceRoster, undefined);
+  for (const write of writes.filter((item) => item.reference.collection === 'events')) {
+    assert.equal(
+      JSON.stringify(write.data.audienceGroups),
+      JSON.stringify({ 'BS Info Tech': ['2A'] })
+    );
+    assert.equal(write.data.rosterCourses, undefined);
+    assert.equal(write.data.attendanceRoster, undefined);
+  }
+  for (const write of writes.filter((item) => item.reference.collection === 'eventRosters')) {
+    assert.equal(JSON.stringify(write.data.attendanceRoster), JSON.stringify({ a: '2A' }));
+    assert.equal(JSON.stringify(write.data.rosterCourses), JSON.stringify({ a: 'BS Info Tech' }));
+  }
   assert.equal(
     writes.find(
       (item) =>

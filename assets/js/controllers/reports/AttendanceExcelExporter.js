@@ -188,7 +188,9 @@ export class AttendanceExcelExporter {
           'CHECK-OUT CUTOFF',
           schedule.checkOutCutoff || 'Not set',
         ],
-        [`Course: ${report.filters.course} | Section: ${report.filters.section}`],
+        [
+          `Audience: ${report.event.audience} | Course: ${report.filters.course} | Section filter: ${report.filters.section}`,
+        ],
         [
           'Pending/unverified records are not confirmed absences. Names and sex use current profiles.',
         ],

@@ -10,8 +10,41 @@ import {
 // A report must verify the complete event, not the Attendance Line's paged window.
 export class AttendanceReportRepository {
   static maximumRecords = 5000;
-  constructor(db) {
+  constructor(db, { getActor = () => null, now = Date.now } = {}) {
     this.db = db;
+    this.getActor = getActor;
+    this.now = now;
+    this.rosterCache = new Map();
+  }
+  clearCache() {
+    this.rosterCache.clear();
+    this.cacheActor = null;
+  }
+  rosterKey(event) {
+    return JSON.stringify([
+      event.id,
+      event.rosterId,
+      event.rosterVersion,
+      event.rosterCapturedAt?.toMillis?.() ?? null,
+    ]);
+  }
+  cachedRoster(key, actor) {
+    const entry = this.rosterCache.get(key);
+    if (!actor || actor !== this.cacheActor || !entry) return null;
+    if (this.now() < entry.at || this.now() - entry.at >= 300000) {
+      this.rosterCache.delete(key);
+      return null;
+    }
+    return entry.snapshot;
+  }
+  rememberRoster(key, snapshot, actor) {
+    if (!actor || this.getActor() !== actor) return;
+    if (this.cacheActor !== actor) this.clearCache();
+    this.cacheActor = actor;
+    this.rosterCache.delete(key);
+    this.rosterCache.set(key, { snapshot, at: this.now() });
+    while (this.rosterCache.size > 30)
+      this.rosterCache.delete(this.rosterCache.keys().next().value);
   }
   watchSessions(sessions, idsFor, receive, fail) {
     const events = new Map(),
@@ -68,20 +101,102 @@ export class AttendanceReportRepository {
     if (!eventId || eventIds.length > 30)
       throw new Error('Too many duplicate event schedules. Review the events before exporting.');
     const stops = [];
+    let rosterStop,
+      rosterKey,
+      rosterSnapshot,
+      eventSnapshot,
+      closed = false;
+    const actor = this.getActor();
+    if (actor !== this.cacheActor) this.clearCache();
+    const failWatch = (error) => {
+      this.clearCache();
+      stops.forEach((stop) => stop());
+      fail(error);
+    };
+    const active = () => {
+      if (closed) return false;
+      if (this.getActor() !== actor) {
+        failWatch(new Error('Account changed. Reopen the attendance report.'));
+        return false;
+      }
+      return true;
+    };
+    const publishEvent = () => {
+      if (!active() || !eventSnapshot) return;
+      const event = eventSnapshot.exists()
+        ? { ...eventSnapshot.data(), id: eventSnapshot.id }
+        : null;
+      const roster = rosterSnapshot?.exists() ? rosterSnapshot.data() : null;
+      const rosterReady =
+        !event?.rosterId ||
+        (roster?.rosterVersion === event.rosterVersion &&
+          roster.eventId === event.id &&
+          roster.attendanceRoster &&
+          (!event.audienceGroups || roster.rosterCourses) &&
+          !rosterSnapshot.metadata.fromCache &&
+          !rosterSnapshot.metadata.hasPendingWrites);
+      if (event?.rosterId && rosterReady && !this.rosterCache.has(rosterKey))
+        this.rememberRoster(rosterKey, rosterSnapshot, actor);
+      receive({
+        kind: 'event',
+        exists: Boolean(event),
+        event: event?.rosterId
+          ? {
+              ...event,
+              attendanceRoster: rosterReady ? roster.attendanceRoster : undefined,
+              ...(event.audienceGroups
+                ? { rosterCourses: rosterReady ? roster.rosterCourses : undefined }
+                : {}),
+            }
+          : event,
+        verified:
+          Boolean(rosterReady) &&
+          !eventSnapshot.metadata.fromCache &&
+          !eventSnapshot.metadata.hasPendingWrites,
+      });
+    };
+    stops.push(() => {
+      closed = true;
+      rosterStop?.();
+    });
     try {
       stops.push(
         onSnapshot(
           doc(this.db, 'events', eventId),
           { includeMetadataChanges: true },
           (snapshot) => {
-            receive({
-              kind: 'event',
-              exists: snapshot.exists(),
-              event: snapshot.exists() ? { ...snapshot.data(), id: snapshot.id } : null,
-              verified: !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites,
-            });
+            if (!active()) return;
+            eventSnapshot = snapshot;
+            const event = snapshot.exists() ? { ...snapshot.data(), id: snapshot.id } : null;
+            const nextRosterKey = event?.rosterId ? this.rosterKey(event) : null;
+            if (nextRosterKey !== rosterKey) {
+              rosterStop?.();
+              rosterStop = null;
+              rosterSnapshot = null;
+              rosterKey = nextRosterKey;
+              if (event?.rosterId) {
+                const watchedKey = rosterKey;
+                rosterSnapshot = this.cachedRoster(rosterKey, actor);
+                if (rosterSnapshot) {
+                  publishEvent();
+                  return;
+                }
+                rosterStop = onSnapshot(
+                  doc(this.db, 'eventRosters', event.rosterId),
+                  { includeMetadataChanges: true },
+                  (update) => {
+                    if (!active() || rosterKey !== watchedKey) return;
+                    rosterSnapshot = update;
+                    this.rosterCache.delete(rosterKey);
+                    publishEvent();
+                  },
+                  failWatch
+                );
+              }
+            }
+            publishEvent();
           },
-          fail
+          failWatch
         )
       );
       const filter =
@@ -94,14 +209,16 @@ export class AttendanceReportRepository {
             limit(AttendanceReportRepository.maximumRecords + 1)
           ),
           { includeMetadataChanges: true },
-          (snapshot) =>
+          (snapshot) => {
+            if (!active()) return;
             receive({
               kind: 'attendance',
               records: snapshot.docs.map((item) => ({ ...item.data(), id: item.id })),
               verified: !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites,
               oversized: snapshot.docs.length > AttendanceReportRepository.maximumRecords,
-            }),
-          fail
+            });
+          },
+          failWatch
         )
       );
     } catch (error) {

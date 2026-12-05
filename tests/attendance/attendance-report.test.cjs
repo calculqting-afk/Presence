@@ -1225,3 +1225,266 @@ test('historical face attendance still counts in reports and is not projected as
   assert.equal(result.totals.completed, 1);
   assert.equal(result.totals.late, 1);
 });
+
+test('restricted exports intersect the selected course with assigned sections and exclude saved outsiders', async () => {
+  const service = await serviceAt('2026-10-18T12:00:00Z');
+  const selectedEvent = {
+    ...event,
+    audienceSections: ['2A', '2B'],
+    attendanceRoster: { a: '2A', b: '2B', c: '2A' },
+  };
+  const profiles = [
+    ...students.map((s) => ({
+      ...s,
+      section: selectedEvent.attendanceRoster[s.uid],
+      course: s.uid === 'c' ? 'BSA' : 'BS Info Tech',
+    })),
+    { uid: 'outside', section: '3A', course: 'BS Info Tech', firstName: 'Outside' },
+  ];
+  const report = snapshot(
+    service,
+    [{ id: 'outside-record', studentUid: 'outside', section: '3A', status: 'absent' }],
+    { event: selectedEvent, students: profiles, filters: { course: 'BS Info Tech' } }
+  );
+  assert.deepEqual(report.rows.map((row) => row.studentUid).sort(), ['a', 'b']);
+  assert.equal(report.event.audience, 'Sections 2A, 2B');
+  assert.equal(report.filters.section, '2A, 2B');
+  assert.equal(report.filters.course, 'BS Info Tech');
+});
+
+test('private report events require a verified roster instead of falling back to every matching profile', async () => {
+  const service = await serviceAt();
+  assert.throws(
+    () =>
+      snapshot(service, [], {
+        event: { ...event, rosterId: event.id, attendanceRoster: undefined },
+      }),
+    /roster to be verified/
+  );
+});
+
+test('report repository verifies the private roster revision and disposes its listener', async () => {
+  const watches = [];
+  let stops = 0;
+  const { AttendanceReportRepository } = await isolated(
+    'assets/js/controllers/reports/AttendanceReportRepository.js',
+    {
+      onSnapshot: (reference, options, receive) => {
+        watches.push({ reference, receive });
+        return () => stops++;
+      },
+    }
+  );
+  const updates = [];
+  const repository = new AttendanceReportRepository({});
+  const stop = repository.watch(
+    event.id,
+    [event.id],
+    (update) => updates.push(update),
+    (error) => {
+      throw error;
+    }
+  );
+  const meta = { fromCache: false, hasPendingWrites: false };
+  watches[0].receive({
+    exists: () => true,
+    id: event.id,
+    data: () => ({ ...event, attendanceRoster: undefined, rosterId: event.id, rosterVersion: 2 }),
+    metadata: meta,
+  });
+  assert.equal(updates.at(-1).verified, false);
+  assert.equal(watches.length, 3);
+  const roster = { eventId: event.id, rosterVersion: 1, attendanceRoster: { a: '2A' } };
+  watches[2].receive({ exists: () => true, data: () => roster, metadata: meta });
+  assert.equal(updates.at(-1).verified, false);
+  roster.rosterVersion = 2;
+  watches[2].receive({ exists: () => true, data: () => roster, metadata: meta });
+  assert.equal(updates.at(-1).verified, true);
+  assert.equal(updates.at(-1).event.attendanceRoster.a, '2A');
+  stop();
+  assert.equal(stops, 3);
+  const before = updates.length;
+  watches[2].receive({ exists: () => true, data: () => roster, metadata: meta });
+  assert.equal(updates.length, before);
+});
+
+test('selected-section workbook automatically follows the event audience without requiring a course filter', async () => {
+  const { AttendanceWorkbookController } =
+    await import('../../assets/js/controllers/reports/AttendanceWorkbookController.js');
+  const document = element();
+  document.body = element();
+  document.createElement = element;
+  const restricted = { ...event, audienceSections: ['2A', '2B'] };
+  let reads = 0;
+  const controller = new AttendanceWorkbookController({
+    document,
+    context: () => ({
+      events: [restricted],
+      students,
+      studentsReady: true,
+      filters: { event: event.id },
+    }),
+    can: () => true,
+    online: () => true,
+    repository: {
+      watchSessions: () => {
+        reads++;
+        return () => {};
+      },
+    },
+    service: await serviceAt(),
+  });
+  controller.open();
+  controller.preview();
+  assert.equal(reads, 1);
+  assert.equal(controller.saveButton.disabled, true);
+  assert.doesNotMatch(controller.status.textContent, /Choose a course/);
+  controller.close();
+});
+
+test('Excel worksheet heading identifies the assigned sections and chosen export course', async () => {
+  const { AttendanceExcelExporter } =
+    await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
+  const service = await serviceAt();
+  const report = snapshot(service, [], {
+    event: { ...event, audienceSections: ['2A', '2B'] },
+    filters: { course: 'BS Info Tech' },
+  });
+  const parts = excelParts(await new AttendanceExcelExporter().generateSessions([report]));
+  const xml = parts.get('xl/worksheets/sheet1.xml');
+  assert.match(xml, /Audience: Sections 2A, 2B/);
+  assert.match(xml, /Course: BS Info Tech/);
+  assert.doesNotMatch(xml, /Section filter: All sections/);
+});
+
+test('reopening exports reuses only recent actor-scoped rosters after server event verification', async () => {
+  const watches = [];
+  let now = 1000,
+    actor = { uid: 'admin' },
+    stopped = 0;
+  const { AttendanceReportRepository } = await isolated(
+    'assets/js/controllers/reports/AttendanceReportRepository.js',
+    {
+      onSnapshot: (reference, options, receive, fail) => {
+        watches.push({ reference, receive, fail });
+        return () => stopped++;
+      },
+    }
+  );
+  const repository = new AttendanceReportRepository({}, { now: () => now, getActor: () => actor });
+  const meta = { fromCache: false, hasPendingWrites: false };
+  const selected = { ...event, attendanceRoster: undefined, rosterId: event.id, rosterVersion: 1 };
+  const snap = (data, metadata = meta) => ({
+    exists: () => true,
+    id: event.id,
+    data: () => data,
+    metadata,
+  });
+  const updates = [];
+  const errors = [];
+  let stop = repository.watch(
+    event.id,
+    [event.id],
+    (update) => updates.push(update),
+    (error) => errors.push(error)
+  );
+  watches[0].receive(snap(selected));
+  watches[2].receive(snap({ eventId: event.id, rosterVersion: 1, attendanceRoster: { a: '2A' } }));
+  assert.equal(updates.at(-1).verified, true);
+  stop();
+  let start = watches.length;
+  stop = repository.watch(
+    event.id,
+    [event.id],
+    (update) => updates.push(update),
+    (error) => errors.push(error)
+  );
+  watches[start].receive(snap(selected, { fromCache: true, hasPendingWrites: false }));
+  assert.equal(
+    watches.length,
+    start + 2,
+    'reopening adds event and attendance listeners, no roster read'
+  );
+  assert.equal(updates.at(-1).verified, false, 'cached event cannot authorize export');
+  watches[start].receive(snap(selected));
+  assert.equal(updates.at(-1).verified, true);
+  const revised = { ...selected, rosterVersion: 2 };
+  watches[start].receive(snap(revised));
+  assert.equal(watches.length, start + 3);
+  assert.equal(updates.at(-1).verified, false);
+  watches[start + 2].receive(
+    snap({ eventId: event.id, rosterVersion: 2, attendanceRoster: { b: '2B' } })
+  );
+  assert.equal(updates.at(-1).event.attendanceRoster.b, '2B');
+  stop();
+  now += 300001;
+  start = watches.length;
+  stop = repository.watch(
+    event.id,
+    [event.id],
+    (update) => updates.push(update),
+    (error) => errors.push(error)
+  );
+  watches[start].receive(snap(revised));
+  assert.equal(watches.length, start + 3, 'expiry requires a roster read');
+  watches[start + 2].receive(
+    snap({ eventId: event.id, rosterVersion: 2, attendanceRoster: { b: '2B' } })
+  );
+  stop();
+  actor = { uid: 'other-admin' };
+  start = watches.length;
+  stop = repository.watch(
+    event.id,
+    [event.id],
+    (update) => updates.push(update),
+    (error) => errors.push(error)
+  );
+  watches[start].receive(snap(revised));
+  assert.equal(watches.length, start + 3, 'another actor cannot reuse a roster');
+  watches[start + 2].receive(
+    snap({ eventId: event.id, rosterVersion: 2, attendanceRoster: { b: '2B' } })
+  );
+  watches[start + 1].fail(Error('permission-denied'));
+  assert.equal(repository.rosterCache.size, 0);
+  assert.equal(errors.length, 1);
+  const before = updates.length;
+  watches[start + 2].receive(
+    snap({ eventId: event.id, rosterVersion: 2, attendanceRoster: { b: '2B' } })
+  );
+  assert.equal(updates.length, before, 'failed listeners cannot repopulate the cache');
+});
+
+test('saved course audience automatically scopes Excel reports and retains historical course snapshots', async () => {
+  const service = await serviceAt('2026-10-18T12:00:00Z');
+  const restricted = {
+    ...event,
+    audienceGroups: { 'BS Info Tech': ['2A', '2B'] },
+    audienceSections: ['2A', '2B'],
+    attendanceRoster: { a: '2A', b: '2B' },
+    rosterCourses: { a: 'BS Info Tech', b: 'BS Info Tech' },
+  };
+  const profiles = [
+    ...students.map((s) => ({
+      ...s,
+      section: s.uid === 'b' ? '2B' : '2A',
+      course: s.uid === 'a' ? 'BSA' : 'BS Info Tech',
+    })),
+    { uid: 'bsa', course: 'BSA', section: '2A', firstName: 'Outside' },
+  ];
+  const report = snapshot(
+    service,
+    [{ id: 'outsider', studentUid: 'bsa', status: 'absent', section: '2A' }],
+    { event: restricted, students: profiles }
+  );
+  assert.deepEqual(report.rows.map((row) => row.studentUid).sort(), ['a', 'b']);
+  assert.equal(report.rows.find((row) => row.studentUid === 'a').course, 'BS Info Tech');
+  assert.equal(report.event.audience, 'BSIT 2A, 2B');
+  assert.match(report.note, /1 saved record/);
+  const { AttendanceExcelExporter } =
+    await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
+  const xml = excelParts(await new AttendanceExcelExporter().generateSessions([report])).get(
+    'xl/worksheets/sheet1.xml'
+  );
+  assert.match(xml, /BSIT 2A, 2B/);
+  assert.doesNotMatch(xml, />Outside</);
+});

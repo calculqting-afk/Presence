@@ -150,6 +150,54 @@ service cloud.firestore {
           : event.audience == "Section 3A" ? ["3A"] : event.audience == "Section 3B" ? ["3B"]
           : event.audience == "Section 4A" ? ["4A"] : ["4B"]);
     }
+    function courseName(course) {
+      return course in ['BSInfo Tech', 'BS Info Tech'] ? 'BS Info Tech' : course;
+    }
+    function courseSectionMatches(event, course, section) {
+      return !('audienceGroups' in event) || (courseName(course) in ['BS Info Tech', 'BSA', 'BSMB', 'BSFI']
+        && (event.audienceGroups.size() == 0 || section in event.audienceGroups.get(courseName(course), [])));
+    }
+    function validCourseGroup(groups, course) {
+      let sections = groups.get(course, []);
+      return sections is list && sections.size() <= 8
+        && (!(course in groups) || sections.size() > 0)
+        && sections.hasOnly(['1A','1B','2A','2B','3A','3B','4A','4B'])
+        && sections.toSet().size() == sections.size();
+    }
+    function validCourseGroupTimes(data, course) {
+      let groups = data.audienceGroups;
+      let selected = groups.size() == 0 ? eventSections(data) : groups.get(course, []);
+      let times = data.audienceGroupAssignedAt.get(course, {});
+      let previous = exists(/databases/$(database)/documents/events/$(data.rosterId))
+        ? get(/databases/$(database)/documents/events/$(data.rosterId)).data : {};
+      let oldTimes = previous.get('audienceGroupAssignedAt', {}).get(course, {}).values()
+        .concat(previous.get('sectionAssignedAt', {}).values()).concat([previous.get('rosterCapturedAt', request.time), request.time]);
+      return times is map && times.keys().toSet() == selected.toSet()
+        && times.values().hasOnly(oldTimes);
+    }
+    function validCourseAudience(data) {
+      return !('audienceGroups' in data) ? !('audienceGroupAssignedAt' in data) : (data.audienceGroups is map
+        && data.audienceGroupAssignedAt is map && data.keys().hasAll(['rosterId','audienceSections'])
+        && data.audienceGroups.keys().hasOnly(['BS Info Tech','BSA','BSMB','BSFI']));
+    }
+    function validCourseAudienceDetails(data) {
+      return !('audienceGroups' in data) ? !('audienceGroupAssignedAt' in data) : (
+        data.audienceGroups is map && data.audienceGroupAssignedAt is map
+        && data.audienceGroups.keys().hasOnly(['BS Info Tech','BSA','BSMB','BSFI'])
+        && data.audienceGroupAssignedAt.keys().hasOnly(['BS Info Tech','BSA','BSMB','BSFI'])
+        && (data.audienceGroups.size() == 0 || data.audienceGroupAssignedAt.keys().toSet() == data.audienceGroups.keys().toSet())
+        && (data.audienceGroups.size() != 0 || data.audienceGroupAssignedAt.size() == 4)
+        && validCourseGroup(data.audienceGroups,'BS Info Tech') && validCourseGroup(data.audienceGroups,'BSA')
+        && validCourseGroup(data.audienceGroups,'BSMB') && validCourseGroup(data.audienceGroups,'BSFI')
+        && validCourseGroupTimes(data,'BS Info Tech') && validCourseGroupTimes(data,'BSA')
+        && validCourseGroupTimes(data,'BSMB') && validCourseGroupTimes(data,'BSFI')
+        && (data.audienceGroups.size() == 0 ? data.audienceSections.size() == 0 :
+          eventSections(data).toSet() == data.audienceGroups.get('BS Info Tech', []).toSet()
+            .union(data.audienceGroups.get('BSA', []).toSet())
+            .union(data.audienceGroups.get('BSMB', []).toSet())
+            .union(data.audienceGroups.get('BSFI', []).toSet()))
+      );
+    }
     function validSectionTimes(times) {
       let current = request.time;
       let a = times.get("1A", current);
@@ -167,9 +215,9 @@ service cloud.firestore {
     }
     function validEventAudience(data) {
       let sections = eventSections(data);
-      return !data.keys().hasAny(["audienceSections", "sectionAssignedAt"])
+      return validCourseAudience(data) && (!data.keys().hasAny(["audienceSections", "sectionAssignedAt"])
         ? data.audience in ["All students", "Section 1A", "Section 1B", "Section 2A", "Section 2B", "Section 3A", "Section 3B", "Section 4A", "Section 4B"]
-        : validStructuredAudience(data, sections);
+        : validStructuredAudience(data, sections));
     }
     function validStructuredAudience(data, sections) {
       let selected = data.audienceSections;
@@ -185,10 +233,16 @@ service cloud.firestore {
           resource.data.get('sectionAssignedAt', {}).values().concat([request.time]))) || validSectionTimes(assigned))
         && data.rosterCapturedAt is timestamp && data.rosterVersion is int && data.rosterVersion > 0;
     }
+    function confirmsLegacyCourses(data, before) {
+      return !('audienceGroups' in before) && 'audienceGroups' in data
+        && eventSections(data).toSet() == eventSections(before).toSet()
+        && data.openAt == before.openAt && data.closeAt == before.closeAt
+        && data.checkInClosesAt == before.checkInClosesAt && data.checkOutClosesAt == before.checkOutClosesAt;
+    }
     function validRosterUpdate(data, before) {
-      return !data.diff(before).affectedKeys().hasAny(["audience", "audienceSections", "sectionAssignedAt", "rosterVersion", "attendanceRoster", "rosterId", "rosterCapturedAt"])
+      return !data.diff(before).affectedKeys().hasAny(["audience", "audienceSections", "audienceGroups", "audienceGroupAssignedAt", "sectionAssignedAt", "rosterVersion", "attendanceRoster", "rosterId", "rosterCapturedAt"])
         || (!('checkoutOnlyReopened' in before) && (("audienceSections" in data)
-          ? (before.checkOutClosesAt > request.time && data.rosterCapturedAt == request.time
+          ? ((before.checkOutClosesAt > request.time || confirmsLegacyCourses(data, before)) && data.rosterCapturedAt == request.time
             && data.rosterVersion == (("rosterVersion" in before) ? before.rosterVersion + 1 : 1))
           : (before.openAt > request.time && data.keys().hasAll(["rosterCapturedAt"]) && data.keys().hasAny(["attendanceRoster", "rosterId"]) && data.rosterCapturedAt == request.time)));
     }
@@ -228,7 +282,7 @@ service cloud.firestore {
       return data.keys().hasOnly([
           "name", "type", "date", "location", "timeIn", "checkInCutoff", "checkInClose", "timeOut", "checkOutCutoff",
           "audience", "description", "notes", "requiresGeofence", "openAt", "checkInClosesAt", "closeAt",
-          "lateAfterAt", "checkOutClosesAt", "checkoutOnlyReopened", "createdAt", "createdBy", "updatedAt", "rosterId", "rosterPrivacy", "rosterCapturedAt", "hasSurvey", "surveyArchived", "audienceSections", "sectionAssignedAt", "rosterVersion", "sessionPeriod", "sessionGroupId", "sessionBaseName", "duringAttendance"
+          "lateAfterAt", "checkOutClosesAt", "checkoutOnlyReopened", "createdAt", "createdBy", "updatedAt", "rosterId", "rosterPrivacy", "rosterCapturedAt", "hasSurvey", "surveyArchived", "audienceSections", "audienceGroups", "audienceGroupAssignedAt", "sectionAssignedAt", "rosterVersion", "sessionPeriod", "sessionGroupId", "sessionBaseName", "duringAttendance"
         ])
         // Every required field is read and type-checked below. Missing fields
         // therefore deny the write without a duplicate required-key scan.
@@ -499,15 +553,20 @@ service cloud.firestore {
     }
     function eligibleForAttendance(event, student, uid) {
       let roster = eventRoster(event);
-      return event.keys().hasAny(["attendanceRoster", "rosterId"])
-        ? ((uid in roster && (!("audienceSections" in event) || roster[uid] in eventSections(event))) || (
-          student.active == true
-          && student.createdAt is timestamp
-          && event.rosterCapturedAt is timestamp
-          && student.createdAt >= event.rosterCapturedAt
-          && student.section in eventSections(event)
-        ))
-        : student.section in eventSections(event);
+      return 'audienceGroups' in event
+        ? eligibleCourseAttendance(event, student, uid, roster)
+        : (event.keys().hasAny(['attendanceRoster','rosterId'])
+          ? ((uid in roster && (!('audienceSections' in event) || roster[uid] in eventSections(event)))
+            || (student.active == true && student.createdAt is timestamp && event.rosterCapturedAt is timestamp
+              && student.createdAt >= event.rosterCapturedAt && student.section in eventSections(event)))
+          : student.section in eventSections(event));
+    }
+    function eligibleCourseAttendance(event, student, uid, roster) {
+      let courses = get(/databases/$(database)/documents/eventRosters/$(event.rosterId)).data.rosterCourses;
+      return uid in roster
+        ? (uid in courses && (event.audienceGroups.size() == 0 || roster[uid] in event.audienceGroups.get(courses[uid], [])))
+        : (student.active == true && student.createdAt is timestamp && student.createdAt >= event.rosterCapturedAt
+          && courseSectionMatches(event, student.get('course',''), student.section));
     }
 
     function studentCanCheckIn(attendanceId, data) {
@@ -733,7 +792,11 @@ service cloud.firestore {
     }
     function validRosterDocument(data, eventId) {
       let event = getAfter(/databases/$(database)/documents/events/$(eventId)).data;
-      return data.keys().hasOnly(["eventId", "attendanceRoster", "rosterVersion", "rosterCapturedAt"])
+      return validCourseAudienceDetails(event)
+        && data.keys().hasOnly(["eventId", "attendanceRoster", "rosterCourses", "rosterVersion", "rosterCapturedAt"])
+        && (!('audienceGroups' in event) ? !('rosterCourses' in data) : (data.rosterCourses is map
+          && data.rosterCourses.keys().toSet() == data.attendanceRoster.keys().toSet()
+          && data.rosterCourses.values().hasOnly(['BS Info Tech','BSA','BSMB','BSFI'])))
         && data.eventId == eventId && data.attendanceRoster is map && data.attendanceRoster.size() <= 5000
         && data.rosterVersion is int && data.rosterVersion >= 0
         && event.rosterId == eventId && event.rosterVersion == data.rosterVersion
@@ -1291,7 +1354,9 @@ service cloud.firestore {
     }
 
     function eventActivitySnapshot(data) {
-      return {"name":data.get("name",""),"date":data.get("date",""),"timeIn":data.get("timeIn",""),"checkInCutoff":data.get("checkInCutoff",""),
+      return 'audienceGroups' in data ? {"name":data.get("name",""),"date":data.get("date",""),"timeIn":data.get("timeIn",""),"checkInCutoff":data.get("checkInCutoff",""),
+        "timeOut":data.get("timeOut",""),"checkOutCutoff":data.get("checkOutCutoff",""),"location":data.get("location",""),"audience":data.get("audience",""),
+        "description":data.get("description",""),"audienceSections":data.get("audienceSections",[]),"audienceGroups":data.audienceGroups} : {"name":data.get("name",""),"date":data.get("date",""),"timeIn":data.get("timeIn",""),"checkInCutoff":data.get("checkInCutoff",""),
         "timeOut":data.get("timeOut",""),"checkOutCutoff":data.get("checkOutCutoff",""),"location":data.get("location",""),"audience":data.get("audience",""),
         "description":data.get("description",""),"audienceSections":data.get("audienceSections",[])};
     }
