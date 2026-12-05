@@ -12,9 +12,20 @@ async function build() {
     fs.rmSync(output, { recursive: true, force: true });
   }
   fs.mkdirSync(output, { recursive: true });
+  const developmentAssets = new Set([
+    'assets/emoji/preview.html',
+    'assets/emoji/presence-check-in-128.gif',
+    'assets/emoji/presence-check-in-smooth.webp',
+    'assets/emoji/presence-check-in.gif',
+    'assets/emoji/presence-check-in.png',
+    'assets/emoji/presence-check-in.webp'
+  ]);
   // Explicit public-file allowlist: never copy backend scripts or credentials.
   for (const entry of ['index.html', 'assets', 'pages']) {
-    fs.cpSync(path.join(root, entry), path.join(output, entry), { recursive: true });
+    fs.cpSync(path.join(root, entry), path.join(output, entry), {
+      recursive: true,
+      filter: source => !developmentAssets.has(path.relative(root, source).split(path.sep).join('/'))
+    });
   }
   fs.mkdirSync(path.join(output, 'config'), { recursive: true });
   fs.copyFileSync(path.join(root, 'config/firebase-config.js'), path.join(output, 'config/firebase-config.js'));

@@ -1,4 +1,8 @@
 {
+  "1.8.45": [
+    "Smaller app download by excluding unused preview animations.",
+    "Internal photo-registration cleanup and improved Android tests."
+  ],
   "1.8.44": [
     "Fewer repeated eligibility reads when refreshing the same student tab.",
     "Private account-specific caching refreshes when event rosters change."
