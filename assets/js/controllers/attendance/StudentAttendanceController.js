@@ -6,7 +6,6 @@ import {
   openView,
   isCheckoutAvailable,
   db,
-  Timestamp,
   doc,
   getDocFromServer,
   serverTimestamp,

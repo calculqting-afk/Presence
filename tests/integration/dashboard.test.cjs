@@ -5335,19 +5335,6 @@ test('today totals include scheduled active participants only and no event means
   assert.equal(totals.expected, 2);
   assert.equal(totals.rate, 50);
   assert.equal(summary.today(students, [], [], event.date).pending, 0);
-  assert.equal(
-    Object.keys(
-      summary.captureRoster(
-        [
-          { uid: 'a', section: '2A' },
-          { uid: 'b', section: '2B' },
-          { uid: 'c', section: '2A', active: false },
-        ],
-        { audience: 'Section 2A' }
-      )
-    ).join(','),
-    'a'
-  );
 });
 
 test('submission retries preserve existing attendance and reconcile a competing tab', async () => {

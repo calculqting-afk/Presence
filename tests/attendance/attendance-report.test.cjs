@@ -924,161 +924,128 @@ function excelParts(bytes) {
   assert.equal(buffer.readUInt32LE(buffer.length - 6), offset);
   return parts;
 }
-test('Excel is a real XLSX with typed Philippine dates, text IDs and no private profile fields', async () => {
-  const { AttendanceExcelExporter } =
-    await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
-  const report = snapshot(await serviceAt(), [
-    { ...checkIn, checkedOutAt: stamp('2026-10-17T01:05:00Z'), status: 'completed' },
-  ]);
-  const record = report.rows.find((row) => row.studentId === '2026-0');
-  assert.equal(record.checkInIso, '2026-10-17T00:01:00.000Z');
-  assert.equal(record.checkOutIso, '2026-10-17T01:05:00.000Z');
-  record.studentId = '0000123-4';
-  record.password = 'MUST-NOT-EXPORT';
-  record.uid = 'INTERNAL-UID';
-  const parts = excelParts(await new AttendanceExcelExporter().generate(report));
-  assert.match(parts.get('[Content_Types].xml'), /spreadsheetml.sheet.main\+xml/);
-  assert.match(parts.get('xl/workbook.xml'), /name="Summary"/);
-  assert.match(parts.get('xl/workbook.xml'), /name="Attendance"/);
-  const worksheet = parts.get('xl/worksheets/sheet2.xml');
-  assert.match(worksheet, /t="inlineStr"><is><t xml:space="preserve">0000123-4/);
-  assert.match(worksheet, /Year level/);
-  assert.match(worksheet, /state="frozen"/);
-  assert.match(worksheet, /autoFilter/);
-  const serial = +worksheet.match(/<c r="I\d+" s="2"><v>([^<]+)<\/v>/)[1];
-  assert.equal(
-    new Date(Math.round((serial - 25569) * 86400000)).toISOString(),
-    '2026-10-17T08:01:00.000Z'
-  );
-  assert.doesNotMatch(
-    [...parts.values()].join(''),
-    /SECRET-|MUST-NOT-EXPORT|INTERNAL-UID|studentUid|authEmail/
-  );
-});
-test('Excel exports all matching rows, literal formula-like text, Unicode and unknown year without guessing', async () => {
-  const { AttendanceExcelExporter } =
-    await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
-  const report = snapshot(await serviceAt(), [checkIn]);
-  report.rows = Array.from({ length: 80 }, (_, i) => ({
-    ...report.rows[0],
-    studentId: `000${i}`,
-    name: '=HYPERLINK("https://example.test","José <Peña> 🦄")',
-    course: 'BS Info Tech',
-    section: i ? '2B' : 'Unknown',
-  }));
-  report.totals.rows = 80;
-  const parts = excelParts(await new AttendanceExcelExporter().generate(report)),
-    xml = parts.get('xl/worksheets/sheet2.xml');
-  assert.equal((xml.match(/<row /g) || []).length, 81);
-  assert.match(xml, /=HYPERLINK\(&quot;https:\/\/example.test/);
-  assert.match(xml, /José &lt;Peña&gt; 🦄/);
-  assert.doesNotMatch(xml, /<f[ >]|<hyperlink[ >]/);
-  assert.match(xml, /<c r="D2" s="0" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
-  assert.match(xml, /<c r="D3" s="0" t="inlineStr"><is><t xml:space="preserve">2/);
-  await assert.rejects(
-    new AttendanceExcelExporter().generate({ ...report, rows: Array(5001).fill(report.rows[0]) }),
-    /5,000/
-  );
-});
-test('Excel both-session workbook separates morning/afternoon and preserves the filtered roster', async () => {
-  const { AttendanceExcelExporter } =
-    await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
-  const report = snapshot(await serviceAt(), [checkIn], {
-    filters: { course: 'BS Info Tech', section: '2A' },
-  });
-  report.filters.session = 'Both sessions';
-  report.rows = [
-    { ...report.rows[0], name: 'Morning student', sessionLabel: 'Morning' },
-    { ...report.rows[0], name: 'Afternoon student', sessionLabel: 'Afternoon' },
-  ];
-  const parts = excelParts(await new AttendanceExcelExporter().generate(report));
-  assert.match(parts.get('xl/workbook.xml'), /name="Morning"/);
-  assert.match(parts.get('xl/workbook.xml'), /name="Afternoon"/);
-  assert.match(parts.get('xl/worksheets/sheet2.xml'), /Morning student/);
-  assert.doesNotMatch(parts.get('xl/worksheets/sheet2.xml'), /Afternoon student/);
-  assert.match(parts.get('xl/worksheets/sheet3.xml'), /Afternoon student/);
-  assert.match(parts.get('xl/worksheets/sheet1.xml'), /BS Info Tech/);
-});
-test('Excel export is server-gated, snapshot-frozen, and shares a duplicate-submit lock with PDF', async () => {
+test('report wording distinguishes filtered PDF rows from saved Excel participants', async () => {
   const { AttendanceReportController } = await isolated(
     'assets/js/controllers/reports/AttendanceReportController.js'
   );
   const document = element();
   document.body = element();
   document.createElement = element;
-  const window = element();
-  Object.assign(window, {
-    setInterval: () => 1,
-    clearInterval() {},
-    setTimeout: () => 2,
-    clearTimeout() {},
-  });
+  const controller = new AttendanceReportController({ document, window: element() });
+  controller.createDialog();
+  assert.match(controller.dialog.innerHTML, /PDF includes all matching rows/);
+  assert.match(
+    controller.dialog.innerHTML,
+    /Excel uses each selected session’s saved participants/
+  );
+});
+test('session XLSX preserves Philippine times, Unicode and literal text without private fields', async () => {
+  const { AttendanceExcelExporter } =
+    await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
+  const report = snapshot(await serviceAt(), [
+    { ...checkIn, checkedOutAt: stamp('2026-10-17T01:05:00Z'), status: 'completed' },
+  ]);
+  const row = report.rows.find((row) => row.studentId === '2026-0');
+  row.exportName = '=HYPERLINK("https://example.test","José <Peña> 🦄")';
+  row.password = 'MUST-NOT-EXPORT';
+  row.uid = 'INTERNAL-UID';
+  const parts = excelParts(await new AttendanceExcelExporter().generateSessions([report]));
+  assert.match(parts.get('[Content_Types].xml'), /spreadsheetml.sheet.main\+xml/);
+  const xml = parts.get('xl/worksheets/sheet1.xml');
+  assert.match(xml, /José &lt;Peña&gt; 🦄/);
+  assert.match(xml, /=HYPERLINK\(&quot;https:/);
+  assert.match(xml, /8:01 AM/);
+  assert.match(xml, /9:05 AM/);
+  assert.match(xml, /state="frozen"/);
+  assert.match(xml, /autoFilter/);
+  assert.doesNotMatch(xml, /<f[ >]|<hyperlink[ >]/);
+  assert.doesNotMatch(
+    [...parts.values()].join(''),
+    /SECRET-|MUST-NOT-EXPORT|INTERNAL-UID|studentUid|authEmail/
+  );
+  report.rows = Array.from({ length: 80 }, (_, i) => ({
+    ...row,
+    studentId: String(i),
+    section: i ? '2B' : 'Unknown',
+  }));
+  const large = excelParts(await new AttendanceExcelExporter().generateSessions([report])).get(
+    'xl/worksheets/sheet1.xml'
+  );
+  assert.equal((large.match(/<row /g) || []).length, 87);
+  assert.match(large, /BS Info Tech \/ 2/);
+  assert.match(
+    large,
+    /<c r="B8" s="0" t="inlineStr"><is><t xml:space="preserve">BS Info Tech<\/t>/
+  );
+  await assert.rejects(
+    new AttendanceExcelExporter().generateSessions([{ ...report, rows: Array(5001).fill(row) }]),
+    /5,000/
+  );
+});
+test('workbook save freezes verified reports and prevents duplicate delivery or saving after close', async () => {
+  const { AttendanceWorkbookController } =
+    await import('../../assets/js/controllers/reports/AttendanceWorkbookController.js');
+  const document = element();
+  document.body = element();
+  document.createElement = element;
   let receive,
-    online = true,
-    allowed = true,
-    captured,
     finish,
-    delivered = 0;
-  const service = await serviceAt(),
-    context = { filters: { event: event.id }, events: [event], students, studentsReady: true };
-  const controller = new AttendanceReportController({
+    captured,
+    delivered = 0,
+    allowed = true;
+  const context = { events: [event], students, studentsReady: true, filters: { event: event.id } };
+  const controller = new AttendanceWorkbookController({
     document,
-    window,
-    can: () => allowed,
     context: () => context,
-    online: () => online,
-    service,
+    can: () => allowed,
+    online: () => true,
+    service: await serviceAt(),
     repository: {
-      watch: (_id, _ids, callback) => {
+      watchSessions: (_events, _ids, callback) => {
         receive = callback;
         return () => {};
       },
     },
-    notify() {},
-    excelExporter: {
-      generate: (report) => {
-        captured = report;
+    exporter: {
+      generateSessions: (reports) => {
+        captured = reports;
         return new Promise((resolve) => {
           finish = resolve;
         });
       },
     },
-    excelFiles: {
-      deliver: async (_bytes, filename) => {
+    files: {
+      deliver: async () => {
         delivered++;
-        assert.match(filename, /\.xlsx$/);
         return { started: true };
       },
     },
+    notify() {},
   });
-  controller.initialize();
   controller.open();
-  await controller.exportExcel();
-  assert.equal(captured, undefined);
-  receive({ kind: 'event', event, exists: true, verified: true });
+  controller.preview();
+  receive({ kind: 'event', events: [event], exists: true, verified: true });
   receive({ kind: 'attendance', records: [], verified: true });
-  online = false;
-  await controller.exportExcel();
-  assert.equal(captured, undefined);
-  online = true;
-  const saving = controller.exportExcel();
-  await controller.exportExcel();
-  await controller.export('save');
-  receive({ kind: 'attendance', records: [checkIn], verified: true });
-  assert.equal(captured.totals.present, 0);
-  assert.equal(controller.report.totals.present, 1);
+  const saving = controller.save();
+  await controller.save();
+  receive({
+    kind: 'attendance',
+    records: [{ ...checkIn, reportSessionId: event.id }],
+    verified: true,
+  });
+  assert.equal(captured[0].totals.present, 0);
+  assert.equal(controller.reports[0].totals.present, 1);
   finish(new Uint8Array([80, 75, 3, 4]));
   await saving;
   assert.equal(delivered, 1);
-  const stopped = controller.exportExcel();
+  const stopped = controller.save();
   controller.close();
   finish(new Uint8Array([1]));
   await stopped;
   assert.equal(delivered, 1);
   allowed = false;
-  await controller.exportExcel();
+  await controller.save();
   assert.equal(delivered, 1);
-  controller.dispose();
 });
 test('Excel Android delivery uses a separate save bridge and safely rejects old APKs and invalid files', async () => {
   const { AttendanceExcelFileService } =
@@ -1107,7 +1074,7 @@ test('Excel Android delivery uses a separate save bridge and safely rejects old 
   await assert.rejects(oldApk.deliver(new Uint8Array(4), 'report.xlsx'), /Update the Presence APK/);
 });
 
-test('invalid-duration and wrong-day records remain review in filters, PDF and both Excel layouts', async () => {
+test('invalid-duration and wrong-day records remain review in filters, PDF and the session workbook', async () => {
   const service = await serviceAt('2026-10-18T12:00:00Z');
   const invalid = { ...checkIn, status: 'completed', checkedOutAt: checkIn.checkedInAt };
   const subMinute = {
@@ -1200,7 +1167,7 @@ test('Present report filter matches on-time saved check-ins independently of com
   assert.equal(report.rows[0].status, 'completed');
   const { AttendanceExcelExporter } =
     await import('../../assets/js/controllers/reports/AttendanceExcelExporter.js');
-  const workbook = await new AttendanceExcelExporter().generate(report);
+  const workbook = await new AttendanceExcelExporter().generateSessions([report]);
   assert.ok(workbook);
   assert.equal(snapshot(service, records, { filters: { status: 'late' } }).rows.length, 1);
   delete records[0].arrivalStatus;

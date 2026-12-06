@@ -95,12 +95,6 @@ function zip(files) {
   }
   return result;
 }
-const dateCell = (value, offset = 0, dateOnly = false) => {
-  const milliseconds = value ? Date.parse(value) : NaN;
-  return Number.isFinite(milliseconds)
-    ? { serial: (milliseconds + offset) / 86400000 + 25569, dateOnly }
-    : 'Not recorded';
-};
 function worksheet(rows, widths, filter = false, headerRow = 1) {
   const data = rows
     .map(
@@ -231,80 +225,6 @@ export class AttendanceExcelExporter {
       ];
       return { name, rows, widths: [43, 23, 16, 20, 20, 18, 18], filter: true, headerRow: 7 };
     });
-    return this.workbook(sheets);
-  }
-  async generate(report) {
-    if (!Array.isArray(report?.rows) || report.rows.length > 5000)
-      throw new Error('Select a verified attendance report with at most 5,000 rows.');
-    const headers = [
-      'Student ID',
-      'Name',
-      'Course',
-      'Year level',
-      'Section',
-      'Event',
-      'Event date',
-      'Session',
-      'Check-in (PH)',
-      'Check-out (PH)',
-      'Arrival',
-      'Attendance status',
-    ];
-    const values = (rows) => [
-      headers,
-      ...rows.map((row) => [
-        String(row.studentId ?? ''),
-        row.name,
-        row.course,
-        /^([1-4])[AB]$/.exec(row.section || '')?.[1] || '',
-        row.section,
-        report.event.name,
-        dateCell(report.event.date, 0, true),
-        row.sessionLabel || report.filters.session,
-        dateCell(row.checkInIso, 8 * 3600000),
-        dateCell(row.checkOutIso, 8 * 3600000),
-        row.arrival,
-        row.completion,
-      ]),
-    ];
-    const summary = [
-      ['Attendance report', 'Value'],
-      ['Event', report.event.name],
-      ['Date', dateCell(report.event.date, 0, true)],
-      ['Session', report.filters.session],
-      ['Course', report.filters.course],
-      ['Section', report.filters.section],
-      ['Status filter', report.filters.status],
-      ['Search filter', report.filters.search || 'None'],
-      ['Sort order', report.filters.sort],
-      ['Time zone', 'Asia/Manila (UTC+08:00)'],
-      ['Generated at (PH)', dateCell(report.generatedAt, 8 * 3600000)],
-      ['Last server verification (PH)', dateCell(report.verifiedAt, 8 * 3600000)],
-      ...['rows', 'present', 'late', 'completed', 'review', 'absent', 'pending'].map((key) => [
-        key === 'rows' ? 'Matching session records' : key[0].toUpperCase() + key.slice(1),
-        report.totals[key] || 0,
-      ]),
-      ['Notes', report.note],
-      [
-        'Year level',
-        'Derived from the event roster section when available; not a separate historical year record.',
-      ],
-      [
-        'Snapshot',
-        'This workbook is a fixed snapshot and does not update. Pending attendance is not an absence. Late/completed totals may overlap with present.',
-      ],
-    ];
-    const widths = [20, 34, 20, 12, 12, 38, 16, 16, 24, 24, 20, 25];
-    const sheets = [{ name: 'Summary', rows: summary, widths: [35, 95] }];
-    if (report.filters.session === 'Both sessions') {
-      for (const name of ['Morning', 'Afternoon'])
-        sheets.push({
-          name,
-          rows: values(report.rows.filter((row) => row.sessionLabel === name)),
-          widths,
-          filter: true,
-        });
-    } else sheets.push({ name: 'Attendance', rows: values(report.rows), widths, filter: true });
     return this.workbook(sheets);
   }
   workbook(sheets) {

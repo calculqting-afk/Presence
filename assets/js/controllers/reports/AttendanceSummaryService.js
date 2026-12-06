@@ -7,14 +7,6 @@ export class AttendanceSummaryService {
     Object.assign(this, { closeDate, checkoutCloseDate, now });
   }
 
-  captureRoster(students, event) {
-    return Object.fromEntries(
-      students
-        .filter((student) => student.active !== false && this.matchesAudience(student, event))
-        .map((student) => [student.uid, student.section || ''])
-    );
-  }
-
   matchesAudience(student, event) {
     return EventAudiencePolicy.matches(student, event);
   }

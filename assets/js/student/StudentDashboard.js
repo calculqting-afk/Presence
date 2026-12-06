@@ -48,7 +48,6 @@ import {
   formatBirthday,
   FineModalController,
   showDashboardToast,
-  createNotification,
   uploadFacePhotoToDrive,
   waitForFaceRegistration,
   openView,
@@ -80,7 +79,6 @@ import {
   collection,
   deleteField,
   doc,
-  getDoc,
   getDocFromServer,
   onSnapshot,
   orderBy,
@@ -88,7 +86,6 @@ import {
   serverTimestamp,
   setDoc,
   where,
-  writeBatch,
   sessionState,
 } from '../dashboard.js?v=20261122-feature-folders';
 import { ScopedSubscriptions } from '../core/shared/ScopedSubscriptions.js';

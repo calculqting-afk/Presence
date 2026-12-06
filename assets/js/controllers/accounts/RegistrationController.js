@@ -7,8 +7,6 @@ import {
   doc,
   getDoc,
   serverTimestamp,
-  setDoc,
-  updateDoc,
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
 import { CoursePolicy } from '../../core/students/CoursePolicy.js';

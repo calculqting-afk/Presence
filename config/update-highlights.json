@@ -1,4 +1,8 @@
 {
+  "1.8.50": [
+    "Removed unused code while preserving attendance and account workflows.",
+    "Clearer export wording distinguishes PDF filters from saved Excel participants."
+  ],
   "1.8.49": [
     "Cleaner course cards and compact section choices in event setup.",
     "Refined Excel export layout with clearer session cards and preview summaries.",

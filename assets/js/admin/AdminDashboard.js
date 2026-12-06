@@ -100,7 +100,6 @@ import {
   deleteUser,
   signInWithEmailAndPassword,
   signOut,
-  updatePassword,
   updateProfile,
   Timestamp,
   addDoc,

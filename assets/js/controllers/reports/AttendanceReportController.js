@@ -83,7 +83,7 @@ export class AttendanceReportController {
       <div class="report-totals" data-report-totals></div><p class="report-note" data-report-note></p>
       <div class="report-table-scroll" tabindex="0" aria-label="Attendance report table"><table><thead><tr><th>#</th><th>Student ID</th><th>Name</th><th>Course</th><th>Section</th><th>Check-in (PH)</th><th>Check-out (PH)</th><th>Arrival</th><th>Completion</th></tr></thead><tbody data-report-rows></tbody></table></div>
       <p data-report-page></p><div class="report-pagination"><button class="outline-button" type="button" data-report-previous>Previous</button><button class="outline-button" type="button" data-report-next>Next</button></div>
-      <p class="report-note">Confidential student data. Preview pages show 50 rows; PDF and Excel include ALL matching rows. Downloads are fixed snapshots and do not update. Passwords are never included.</p></div>`;
+      <p class="report-note">Confidential student data. Preview pages show 50 rows; PDF includes all matching rows. Excel uses each selected session’s saved participants. Downloads are fixed snapshots and do not update. Passwords are never included.</p></div>`;
     this.document.body.append(dialog);
     this.scope.listen(dialog.querySelector('[data-report-close]'), 'click', () => this.close());
     this.scope.listen(dialog, 'cancel', (event) => {
@@ -291,15 +291,13 @@ export class AttendanceReportController {
       `Live - ${this.records.length} attendance documents verified. Last server update: ${AttendanceReportService.time(this.verifiedAt)}. Changes appear automatically.`;
     find('[data-report-status]').dataset.state = this.valid ? 'live' : 'warning';
     find('[data-report-download]').disabled = !this.valid || this.exporting;
-    find('[data-report-download]').textContent =
-      this.exporting && this.exportKind !== 'excel'
-        ? 'Preparing PDF...'
-        : native?.isNative
-          ? 'Save PDF'
-          : 'Download PDF';
+    find('[data-report-download]').textContent = this.exporting
+      ? 'Preparing PDF...'
+      : native?.isNative
+        ? 'Save PDF'
+        : 'Download PDF';
     find('[data-report-excel]').disabled = !this.valid || this.exporting;
-    find('[data-report-excel]').textContent =
-      this.exporting && this.exportKind === 'excel' ? 'Preparing Excel...' : 'Export Excel';
+    find('[data-report-excel]').textContent = 'Export Excel';
     find('[data-report-share]').hidden = !native?.isNative;
     find('[data-report-share]').disabled = !this.valid || this.exporting;
     const report = this.report;
@@ -380,45 +378,6 @@ export class AttendanceReportController {
       if (this.active) this.notify('Unable to export PDF', error.message || 'Please retry.');
     } finally {
       this.exporting = false;
-      this.render();
-    }
-  }
-  async exportExcel() {
-    if (this.exporting || !this.active) return;
-    this.refreshContext();
-    if (!this.valid) return;
-    const report = this.report,
-      generation = this.generation;
-    this.exporting = true;
-    this.exportKind = 'excel';
-    this.render();
-    try {
-      const bytes = await this.excelExporter.generate(report);
-      if (
-        !this.scope.initialized ||
-        !this.active ||
-        generation !== this.generation ||
-        !this.can() ||
-        !this.online()
-      )
-        return;
-      const name =
-        `Presence-attendance-${report.event.date}-${report.event.id}-${report.filters.session || 'session'}`
-          .replace(/[^a-zA-Z0-9._-]/g, '_')
-          .slice(0, 120) + '.xlsx';
-      const result = await this.excelFiles.deliver(bytes, name);
-      if (this.active)
-        this.notify(
-          result.cancelled ? 'Save cancelled' : 'Excel ready',
-          result.cancelled
-            ? 'No workbook was saved.'
-            : 'Excel save/download started. The workbook contains all matching rows as a fixed snapshot.'
-        );
-    } catch (error) {
-      if (this.active) this.notify('Unable to export Excel', error.message || 'Please retry.');
-    } finally {
-      this.exporting = false;
-      this.exportKind = null;
       this.render();
     }
   }
