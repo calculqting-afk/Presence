@@ -286,6 +286,7 @@ export class DashboardApplication {
             db,
             uid: currentUser.uid,
             profile: () => currentUserProfile,
+            getRosterRepository: () => dashboard.eventRosterRepository,
             document: this.document,
             window: this.window,
             canManage: hasPermission(currentUserRole, 'manageSurveys'),

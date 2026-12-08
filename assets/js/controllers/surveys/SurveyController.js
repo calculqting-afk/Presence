@@ -106,44 +106,54 @@ export class SurveyController {
     this.showToast(
       error.surveyIssue ? 'Location check unsuccessful' : 'Survey unavailable',
       error.code === 'permission-denied'
-        ? 'Publish the latest survey Firestore Rules and verify your event access.'
+        ? 'Survey access could not be verified. Refresh or sign in again. If it continues, contact your administrator.'
         : error.message || 'Please retry.'
     );
   }
   async refresh() {
     const generation = ++this.generation;
+    let id;
     this.section.querySelector('[data-survey-list]').textContent = 'Loading events…';
-    const [recent, archives] = await Promise.all([
-      this.repository.events(),
-      this.canManage ? this.repository.archivedEvents() : Promise.resolve([]),
-    ]);
-    const events = [
-      ...new Map([...recent, ...archives].map((event) => [event.id, event])).values(),
-    ];
-    if (generation !== this.generation || !this.visible) return;
-    this.events = events.filter(
-      (event) =>
-        this.canManage ||
-        (event.hasSurvey && !event.surveyArchived && this.policy.eligible(this.profile(), event))
-    );
-    // Direct links can reference an event older than the bounded list.
-    if (this.pendingEventId && !this.events.some((event) => event.id === this.pendingEventId)) {
-      const event = await this.repository.event(this.pendingEventId);
+    try {
+      const [recent, archives] = await Promise.all([
+        this.repository.events(),
+        this.canManage ? this.repository.archivedEvents() : Promise.resolve([]),
+      ]);
+      const events = [
+        ...new Map([...recent, ...archives].map((event) => [event.id, event])).values(),
+      ];
       if (generation !== this.generation || !this.visible) return;
-      if (
-        event &&
-        (this.canManage ||
-          (event.hasSurvey && !event.surveyArchived && this.policy.eligible(this.profile(), event)))
-      )
-        this.events.unshift(event);
-    }
-    const id = this.pendingEventId || this.selectedEvent?.id;
-    if (this.pendingEventId && this.canManage)
-      this.archivePanel = Boolean(
-        this.events.find((event) => event.id === this.pendingEventId)?.surveyArchived
+      this.events = events.filter(
+        (event) =>
+          this.canManage ||
+          (event.hasSurvey && !event.surveyArchived && this.policy.eligible(this.profile(), event))
       );
-    this.renderList();
-    this.pendingEventId = null;
+      // Direct links can reference an event older than the bounded list.
+      if (this.pendingEventId && !this.events.some((event) => event.id === this.pendingEventId)) {
+        const event = await this.repository.event(this.pendingEventId);
+        if (generation !== this.generation || !this.visible) return;
+        if (
+          event &&
+          (this.canManage ||
+            (event.hasSurvey &&
+              !event.surveyArchived &&
+              this.policy.eligible(this.profile(), event)))
+        )
+          this.events.unshift(event);
+      }
+      id = this.pendingEventId || this.selectedEvent?.id;
+      if (this.pendingEventId && this.canManage)
+        this.archivePanel = Boolean(
+          this.events.find((event) => event.id === this.pendingEventId)?.surveyArchived
+        );
+      this.renderList();
+      this.pendingEventId = null;
+    } catch (error) {
+      if (generation !== this.generation || !this.visible) return;
+      this.section.querySelector('[data-survey-list]').textContent =
+        'Could not load surveys. Select Refresh to try again.';
+      throw error;
+    }
     if (id) await this.select(id);
   }
   renderList() {

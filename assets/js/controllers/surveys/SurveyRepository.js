@@ -15,8 +15,15 @@ import {
 import { SurveyPolicy } from './SurveyPolicy.js';
 
 export class SurveyRepository {
-  constructor({ db, uid, profile = () => ({}), policy = new SurveyPolicy() }) {
-    Object.assign(this, { db, uid, profile, policy });
+  constructor({
+    db,
+    uid,
+    profile = () => ({}),
+    policy = new SurveyPolicy(),
+    canManage = false,
+    hydrateEvents,
+  }) {
+    Object.assign(this, { db, uid, profile, policy, canManage, hydrateEvents });
   }
   configRef(eventId) {
     return doc(this.db, 'eventSurveys', eventId);
@@ -36,9 +43,22 @@ export class SurveyRepository {
   }
   async events() {
     const snapshot = await getDocsFromServer(
-      query(collection(this.db, 'events'), orderBy('openAt', 'desc'), limit(100))
+      query(
+        collection(this.db, 'events'),
+        ...(this.canManage ? [] : [where('rosterPrivacy', '==', true)]),
+        orderBy('openAt', 'desc'),
+        limit(100)
+      )
     );
-    return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    return this.prepareEvents(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+  }
+  async prepareEvents(events) {
+    if (this.canManage) return events;
+    const candidates = events.filter((event) => event.hasSurvey && !event.surveyArchived);
+    if (!candidates.some((event) => event.rosterId)) return candidates;
+    if (!this.hydrateEvents)
+      throw new Error('Survey access could not be verified. Refresh and try again.');
+    return this.hydrateEvents(candidates);
   }
   async archivedEvents() {
     const snapshot = await getDocsFromServer(
@@ -52,7 +72,9 @@ export class SurveyRepository {
   }
   async event(eventId) {
     const snapshot = await getDocFromServer(doc(this.db, 'events', eventId));
-    return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+    if (!snapshot.exists()) return null;
+    const events = await this.prepareEvents([{ id: snapshot.id, ...snapshot.data() }]);
+    return events[0] || null;
   }
   async saveConfig(eventId, config) {
     this.policy.validate(config);

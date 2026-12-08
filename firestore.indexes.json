@@ -23,6 +23,10 @@
     { "collectionGroup": "events", "queryScope": "COLLECTION", "fields": [
       { "fieldPath": "rosterPrivacy", "order": "ASCENDING" },
       { "fieldPath": "openAt", "order": "ASCENDING" }
+    ] },
+    { "collectionGroup": "events", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "rosterPrivacy", "order": "ASCENDING" },
+      { "fieldPath": "openAt", "order": "DESCENDING" }
     ] }
   ],
   "fieldOverrides": [

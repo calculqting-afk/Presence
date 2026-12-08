@@ -176,6 +176,8 @@ async function privateEvent(id, event, auth, allowed = true) {
     body: JSON.stringify({
       structuredQuery: {
         from: [{ collectionId: 'events' }],
+        orderBy: [{ field: { fieldPath: 'openAt' }, direction: 'DESCENDING' }],
+        limit: 100,
         where: {
           fieldFilter: {
             field: { fieldPath: 'rosterPrivacy' },
@@ -187,6 +189,44 @@ async function privateEvent(id, event, auth, allowed = true) {
     }),
   });
   assert.equal(query.ok, true, await query.text());
+  const unfilteredSurveyQuery = await fetch(base + ':runQuery', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token('a'), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'events' }],
+        orderBy: [{ field: { fieldPath: 'openAt' }, direction: 'DESCENDING' }],
+        limit: 100,
+      },
+    }),
+  });
+  assert.equal(
+    unfilteredSurveyQuery.status,
+    403,
+    'Student survey queries must retain the privacy filter'
+  );
+  await unfilteredSurveyQuery.body?.cancel();
+  await write('eventSurveys/event', {
+    eventId: 'event',
+    enabled: true,
+    revision: 1,
+    locationMode: 'start-only',
+    opensAt: date(-1000),
+    closesAt: date(3600000),
+    questions: [{ id: 'q0', text: 'Agenda', type: 'choice', choices: ['Yes', 'No'] }],
+  });
+  await write('eventSurveys/event/responses/a', {
+    studentUid: 'a',
+    eventId: 'event',
+    answers: {},
+    answerCount: 0,
+    status: 'in-progress',
+  });
+  await read('eventSurveys/event', token('a'));
+  await read('eventSurveys/event/responses/a', token('a'));
+  await read('eventSurveys/event', token('head'));
+  await read('eventSurveys/event', token('b'), false);
+  await read('eventSurveys/event/responses/a', token('b'), false);
   const attendance = (uid) => ({
     studentUid: uid,
     studentId: uid.toUpperCase(),
