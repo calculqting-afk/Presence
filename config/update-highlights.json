@@ -1,4 +1,9 @@
 {
+  "1.8.51": [
+    "Fixed student survey loading and saved course and section eligibility.",
+    "Kept event rosters private while reusing cached eligibility checks.",
+    "Failed survey loads now show a clear message and can be retried."
+  ],
   "1.8.50": [
     "Removed unused code while preserving attendance and account workflows.",
     "Clearer export wording distinguishes PDF filters from saved Excel participants."
