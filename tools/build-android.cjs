@@ -20,7 +20,12 @@ class AndroidBuildService {
       throw new Error(
         'Configure JAVA_HOME with JDK 21, or select JDK 21 in Android Studio. See README.md.'
       );
-    const task = process.argv.includes('--beta') ? 'assembleBeta' : 'assembleDebug';
+    const variant = process.argv.includes('--release')
+      ? 'release'
+      : process.argv.includes('--beta')
+        ? 'beta'
+        : 'debug';
+    const task = `assemble${variant[0].toUpperCase()}${variant.slice(1)}`;
     const result = spawnSync(
       process.platform === 'win32' ? 'cmd.exe' : './gradlew',
       process.platform === 'win32' ? ['/d', '/s', '/c', `gradlew.bat ${task}`] : [task],
@@ -32,10 +37,7 @@ class AndroidBuildService {
     );
     if (result.error) throw result.error;
     process.exitCode = result.status ?? 1;
-    if (result.status === 0)
-      new AndroidUpdateArtifactService(this.root).create(
-        process.argv.includes('--beta') ? 'beta' : 'debug'
-      );
+    if (result.status === 0) new AndroidUpdateArtifactService(this.root).create(variant);
   }
 }
 try {

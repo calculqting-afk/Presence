@@ -6,6 +6,39 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { AndroidUpdateArtifactService } = require('../../tools/android-update-artifact.cjs');
 
+test('Official release artifacts describe the signed release APK instead of beta output', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'presence-release-test-'));
+  try {
+    const directory = path.join(root, 'android/app/build/outputs/apk/release');
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, 'app-release.apk'), 'signed-release-bytes');
+    fs.writeFileSync(
+      path.join(directory, 'output-metadata.json'),
+      JSON.stringify({
+        applicationId: 'io.github.calculatingafk.presence',
+        elements: [{ versionCode: 61, versionName: '1.9.0', outputFile: 'app-release.apk' }],
+      })
+    );
+    const manifest = new AndroidUpdateArtifactService(root).create('release');
+    assert.equal(manifest.versionCode, 61);
+    assert.equal(manifest.versionName, '1.9.0');
+    assert.equal(
+      manifest.apkUrl,
+      'https://github.com/calculqting-afk/Presence/releases/download/v1.9.0/Presence.apk'
+    );
+    assert.equal(
+      manifest.sha256,
+      crypto.createHash('sha256').update('signed-release-bytes').digest('hex')
+    );
+    assert.equal(
+      fs.readFileSync(path.join(directory, 'Presence.apk'), 'utf8'),
+      'signed-release-bytes'
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('Android update artifacts use actual built APK metadata and checksum', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'presence-update-test-'));
   try {

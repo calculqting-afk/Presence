@@ -1,4 +1,9 @@
 {
+  "1.9.0": [
+    "Official Presence release with debugging disabled and GitHub updates enabled.",
+    "Update over your existing app to keep your accounts and attendance access.",
+    "Includes verified survey loading, private eligibility and existing attendance features."
+  ],
   "1.8.51": [
     "Fixed student survey loading and saved course and section eligibility.",
     "Kept event rosters private while reusing cached eligibility checks.",

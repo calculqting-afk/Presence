@@ -25,7 +25,7 @@ class AndroidUpdateArtifactService {
   }
 
   create(variant = 'debug') {
-    if (!['debug', 'beta'].includes(variant)) throw new Error('Unsupported APK variant');
+    if (!['debug', 'beta', 'release'].includes(variant)) throw new Error('Unsupported APK variant');
     const directory = path.join(this.root, 'android/app/build/outputs/apk', variant);
     const metadata = JSON.parse(
       fs.readFileSync(path.join(directory, 'output-metadata.json'), 'utf8')
