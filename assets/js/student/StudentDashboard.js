@@ -651,17 +651,7 @@ export class StudentDashboard {
       'attendance',
       ROLE_VIEWS.student,
       query(collection(db, 'attendance'), where('studentUid', '==', currentUser.uid)),
-      (snapshot) => {
-        dashboard.attendanceConfirmed = !snapshot.metadata?.fromCache;
-        dashboard.attendanceHasPendingWrites = Boolean(snapshot.metadata?.hasPendingWrites);
-        dashboard.attendance = snapshot.docs.map((item) => ({
-          id: item.id,
-          ...item.data(),
-        }));
-        dashboard.scheduleEventRender();
-        dashboard.renderMyAttendances();
-        dashboard.attendanceAlerts?.update();
-      }
+      (snapshot) => dashboard.receiveAttendance(snapshot)
     );
     dashboard.listen(
       'dismissed-history',
@@ -699,6 +689,24 @@ export class StudentDashboard {
         }
       }
     );
+  }
+  receiveAttendance(snapshot) {
+    this.attendanceConfirmed = !snapshot.metadata?.fromCache;
+    this.attendanceHasPendingWrites = Boolean(snapshot.metadata?.hasPendingWrites);
+    const confirmed = new Map(this.attendance.map((record) => [record.id, record]));
+    this.attendance = snapshot.docs.flatMap((item) => {
+      const data = item.data();
+      if (item.metadata?.hasPendingWrites && data.status === 'checked-in') {
+        // A pending creation is not saved attendance. A competing retry must
+        // retain the original confirmed record until the server resolves it.
+        const previous = confirmed.get(item.id);
+        return previous ? [previous] : [];
+      }
+      return [{ id: item.id, ...data }];
+    });
+    this.scheduleEventRender();
+    this.renderMyAttendances();
+    this.attendanceAlerts?.update();
   }
   receiveEvents(source, snapshot) {
     this.eventSources.set(source, {

@@ -1,4 +1,9 @@
 {
+  "1.9.1": [
+    "Faster check-in confirms after server acceptance with fewer repeated attendance reads.",
+    "Location checks and private course and section eligibility remain enforced.",
+    "Attendance cards wait for confirmed check-ins and preserve original records on retries."
+  ],
   "1.9.0": [
     "Official Presence release with debugging disabled and GitHub updates enabled.",
     "Update over your existing app to keep your accounts and attendance access.",

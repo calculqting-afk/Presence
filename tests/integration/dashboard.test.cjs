@@ -1634,6 +1634,7 @@ async function isolatedModule(relative, shared = {}, globals = {}) {
         onSnapshot: shared.onSnapshot || (() => () => {}),
         getDocsFromServer: async () => ({ docs: [] }),
         getDocFromServer: async () => ({ exists: () => false }),
+        getDocFromCache: shared.getDocFromCache || (async () => ({ exists: () => false })),
         writeBatch: () => ({ set() {}, delete() {}, commit: async () => {} }),
       });
     return load(path.resolve(path.dirname(referencing.identifier), specifier.split('?')[0]));
@@ -2894,6 +2895,12 @@ for (const arrivalStatus of ['present', 'late']) {
       'assets/js/controllers/attendance/StudentAttendanceController.js',
       attendanceMocks({
         setDoc: async (...args) => writes.push(args),
+        getDocFromCache: async () => ({
+          id: 'student-1_event',
+          exists: () => true,
+          metadata: { hasPendingWrites: false },
+          data: () => record,
+        }),
         getDocFromServer: async (reference) => ({
           id: reference.id,
           exists: () => reference.collection === 'faceRegistrations' || writes.length > 0,
@@ -4644,6 +4651,7 @@ for (const role of ['admin', 'student'])
       serverTimestamp: () => 'server',
       onSnapshot: () => () => {},
       getDoc: async () => ({ exists: () => true, data: () => ({ role: 'student', active: true }) }),
+      getDocFromCache: async () => ({ exists: () => false }),
       getDocFromServer: async (ref) => ({
         exists: () => String(ref).startsWith('students/'),
         data: () => (String(ref).startsWith('students/') ? { role: 'student', active: true } : {}),
@@ -9745,4 +9753,164 @@ test('request correction refreshes its context before saving and refuses a chang
     /schedule changed/
   );
   assert.equal(state.saving, false);
+});
+
+test('fast check-in waits for GPS proof and server acknowledgement, then succeeds without a server attendance read', async () => {
+  const order = [],
+    messages = [],
+    publications = [];
+  let resolveProof, resolveWrite;
+  const { StudentAttendanceController } = await isolatedModule(
+    'assets/js/controllers/attendance/StudentAttendanceController.js',
+    attendanceMocks({
+      getDocFromServer: async (reference) => {
+        assert.equal(
+          reference.collection,
+          'faceRegistrations',
+          'No normal-path server attendance read'
+        );
+        return { exists: () => true, data: () => ({ registered: true }) };
+      },
+      setDoc: () => {
+        order.push('write');
+        return new Promise((resolve) => {
+          resolveWrite = resolve;
+        });
+      },
+      showDashboardToast: (title, message, options) => {
+        if (options?.attendanceSuccess) messages.push(title);
+      },
+    }),
+    { document: gridDocument }
+  );
+  const controller = new StudentAttendanceController({
+    getState: () => ({ events: [{ id: 'event', requiresGeofence: true }], attendance: [] }),
+    setFaceRegistration() {},
+    checkIn: { begin: async () => ({ available: true, arrivalStatus: 'present' }) },
+    bridge: { publish: (...args) => publications.push(args) },
+  });
+  controller.verifiedGeofenceLocation = async () => {
+    order.push('gps');
+    return { latitude: 14, longitude: 121 };
+  };
+  controller.securityApi = {
+    call: (route) => {
+      assert.equal(route, '/v1/student/attendance-location');
+      order.push('proof');
+      return new Promise((resolve) => {
+        resolveProof = resolve;
+      });
+    },
+  };
+  const button = { dataset: { attendEvent: 'event' }, disabled: false };
+  const pending = controller.handleEventClick({
+    target: { closest: (selector) => (selector === '[data-attend-event]' ? button : null) },
+  });
+  while (!resolveProof) await Promise.resolve();
+  assert.equal(order.join(','), 'gps,proof');
+  assert.equal(messages.length, 0);
+  resolveProof();
+  while (!resolveWrite) await Promise.resolve();
+  assert.equal(order.join(','), 'gps,proof,write');
+  assert.equal(messages.length, 0);
+  resolveWrite();
+  await pending;
+  assert.equal(messages.at(-1), 'Attendance recorded');
+  assert.equal(
+    publications.length,
+    0,
+    'Never broadcast fabricated server timestamps when cache is missing'
+  );
+  assert.equal(button.disabled, true);
+  assert.match(button.innerHTML, /Checked in/);
+  controller.dispose();
+});
+
+test('student attendance subscription hides pending new check-ins and updates cards after server confirmation', async () => {
+  const names = fs
+    .readFileSync(path.join(root, 'assets/js/dashboard.js'), 'utf8')
+    .match(/export\s*\{([^}]+)\}/)[1]
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const shared = Object.fromEntries(names.map((name) => [name, () => '']));
+  Object.assign(shared, {
+    escapeHtml: String,
+    currentUser: { uid: 'student-1' },
+    currentUserRole: 'student',
+    ROLE_VIEWS: { student: ['dashboard', 'events', 'history'] },
+    getEventStatus: () => 'open',
+    eventStatusBadge: () => '<span>Open</span>',
+  });
+  const browser = fakeBrowser();
+  const { StudentDashboard } = await isolatedModule(
+    'assets/js/student/StudentDashboard.js',
+    shared,
+    browser
+  );
+  let next;
+  const event = { id: 'event', name: 'Test', date: '2026-12-09' };
+  const state = {
+    view: 'dashboard',
+    events: [event],
+    attendance: [],
+    document: browser.document,
+    currentEventsForStudent: () => [event],
+    updateMarkup: (node, html) => {
+      node.innerHTML = html;
+    },
+    renderAttendanceSummary() {},
+    renderMyAttendances() {},
+    listen: (key, views, reference, receive) => {
+      if (key === 'attendance') next = receive;
+    },
+  };
+  state.scheduleEventRender = () => StudentDashboard.prototype.renderEvents.call(state);
+  state.receiveAttendance = (snapshot) =>
+    StudentDashboard.prototype.receiveAttendance.call(state, snapshot);
+  StudentDashboard.prototype.startSubscriptions.call(state);
+  const exactTime = new Date('2026-12-09T01:23:45Z');
+  const row = (time) => ({
+    studentUid: 'student-1',
+    eventId: 'event',
+    checkedInAt: time,
+    attendedAt: time,
+    status: 'checked-in',
+    arrivalStatus: 'present',
+  });
+  const emit = (pending, data) =>
+    next({
+      metadata: { fromCache: pending, hasPendingWrites: pending },
+      docs: [{ id: 'student-1_event', metadata: { hasPendingWrites: pending }, data: () => data }],
+    });
+  emit(true, row(null));
+  assert.equal(state.attendance.length, 0, 'A pending creation is not confirmed attendance');
+  assert.doesNotMatch(
+    browser.document.querySelector('#studentEventTimeline').innerHTML,
+    />Attended<\/span>/
+  );
+  emit(false, row(exactTime));
+  assert.equal(state.attendance[0].checkedInAt, exactTime);
+  assert.match(
+    browser.document.querySelector('#studentEventTimeline').innerHTML,
+    />Attended<\/span>/
+  );
+  emit(true, row(null));
+  assert.equal(
+    state.attendance[0].checkedInAt,
+    exactTime,
+    'A competing pending retry preserves the confirmed original'
+  );
+  emit(true, { ...row(exactTime), status: 'completed', checkedOutAt: exactTime });
+  assert.equal(
+    state.attendance[0].status,
+    'completed',
+    'Existing checkout display semantics are unchanged'
+  );
+  next({ metadata: { fromCache: false, hasPendingWrites: false }, docs: [] });
+  assert.equal(
+    state.attendance.length,
+    0,
+    'A denied creation or server removal leaves no phantom record'
+  );
 });

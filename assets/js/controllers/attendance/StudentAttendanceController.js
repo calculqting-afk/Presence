@@ -1,4 +1,5 @@
 import { attendanceMilliseconds } from '../../core/attendance/AttendanceTimePolicy.js';
+import { getDocFromCache } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
 import {
   currentUser,
   currentUserProfile,
@@ -26,6 +27,7 @@ export class StudentAttendanceController {
     this.locationSamples = new WeakMap();
     this.submission = new AttendanceSubmissionService({
       read: getDocFromServer,
+      readAcknowledged: getDocFromCache,
       write: async (reference, payload, options) => {
         const location = payload.checkInLocation || payload.checkOutLocation;
         if (location) {
@@ -549,7 +551,7 @@ export class StudentAttendanceController {
         status: 'checked-in',
         arrivalStatus: checkInResult.arrivalStatus,
       };
-      const result = await this.submission.submit({
+      const result = await this.submission.submitCheckIn({
         reference: attendanceReference,
         payload: attendancePayload,
         matches: (data) =>
@@ -579,7 +581,10 @@ export class StudentAttendanceController {
       }
       const savedRecord = result.snapshot;
       this.loading.finish(loadingKey, 'Checked in');
-      this.bridge.publish(savedRecord.id, savedRecord.data());
+      if (savedRecord) this.bridge.publish(savedRecord.id, savedRecord.data());
+      const arrivalStatus = savedRecord
+        ? savedRecord.data().arrivalStatus
+        : checkInResult.arrivalStatus;
       if (result.state === 'existing')
         showDashboardToast(
           'Attendance already recorded',
@@ -587,10 +592,8 @@ export class StudentAttendanceController {
         );
       else
         showDashboardToast(
-          savedRecord.data().arrivalStatus === 'late'
-            ? 'Late attendance recorded'
-            : 'Attendance recorded',
-          savedRecord.data().arrivalStatus === 'late'
+          arrivalStatus === 'late' ? 'Late attendance recorded' : 'Attendance recorded',
+          arrivalStatus === 'late'
             ? 'Your attendance was saved as Late.'
             : 'Your attendance was saved successfully.',
           { attendanceSuccess: true }
