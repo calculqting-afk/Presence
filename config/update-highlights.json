@@ -1,4 +1,9 @@
 {
+  "1.9.2": [
+    "Receive phone confirmations after successful student-button or admin QR check-ins.",
+    "Notification retries run separately without changing saved attendance.",
+    "Location checks, private eligibility and existing account access remain unchanged."
+  ],
   "1.9.1": [
     "Faster check-in confirms after server acceptance with fewer repeated attendance reads.",
     "Location checks and private course and section eligibility remain enforced.",

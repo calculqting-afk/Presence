@@ -1,0 +1,3 @@
+# Keep JavaScript compatible with the repository's Prettier endOfLine setting.
+*.js text eol=lf
+*.cjs text eol=lf
