@@ -24,7 +24,13 @@ const token = (uid) =>
     '',
   ].join('.');
 const field = (value) =>
-  typeof value === 'boolean' ? { booleanValue: value } : { stringValue: value };
+  value instanceof Date
+    ? { timestampValue: value.toISOString() }
+    : typeof value === 'number'
+      ? { integerValue: String(value) }
+      : typeof value === 'boolean'
+        ? { booleanValue: value }
+        : { stringValue: value };
 const write = (path, data) => ({
   update: {
     name: `projects/${project}/databases/(default)/documents/${path}`,
@@ -60,12 +66,89 @@ const outbox = (id, extra = {}) => ({
     await commit([outbox('push-event')], actor, false);
   await commit([outbox('missing-event')], 'push-head', false);
   await commit([outbox('push-event', { token: 'not-allowed' })], 'push-head', false);
+  const uid = 'push-receipt',
+    eventId = 'receipt-event',
+    id = uid + '_' + eventId,
+    now = Date.now();
+  const event = {
+    name: 'Receipt test',
+    type: 'Assembly',
+    description: '',
+    date: '2026-12-10',
+    timeIn: '07:00',
+    timeOut: '18:00',
+    location: 'Hall',
+    audience: 'All students',
+    requiresGeofence: false,
+    openAt: new Date(now - 60000),
+    checkInClosesAt: new Date(now + 3600000),
+    closeAt: new Date(now + 3600000),
+    checkOutClosesAt: new Date(now + 7200000),
+  };
+  await commit([
+    write('students/' + uid, { accountId: 'PUSH1', active: true, role: 'student', section: '2A' }),
+    write('faceRegistrations/' + uid, { registered: true }),
+    write('events/' + eventId, event),
+  ]);
+  const attendance = () => ({
+    ...write('attendance/' + id, {
+      studentUid: uid,
+      studentId: 'PUSH1',
+      eventId,
+      eventName: event.name,
+      eventType: event.type,
+      eventDescription: '',
+      eventDate: event.date,
+      timeIn: event.timeIn,
+      timeOut: event.timeOut,
+      location: event.location,
+      audience: event.audience,
+      status: 'checked-in',
+      arrivalStatus: 'present',
+    }),
+    updateTransforms: ['attendedAt', 'checkedInAt'].map((fieldPath) => ({
+      fieldPath,
+      setToServerValue: 'REQUEST_TIME',
+    })),
+  });
+  const receipt = (extra = {}) => ({
+    ...write('attendancePushOutbox/' + id + '_in', {
+      attendanceId: id,
+      studentUid: uid,
+      eventId,
+      method: 'student_button',
+      dueAt: 0,
+      ...extra,
+    }),
+    updateTransforms: [{ fieldPath: 'requestedAt', setToServerValue: 'REQUEST_TIME' }],
+  });
+  await commit([receipt()], uid, false);
+  for (const extra of [
+    { studentUid: 'push-student' },
+    { method: 'admin_qr_scan' },
+    { dueAt: 1 },
+    { token: 'forged' },
+  ]) {
+    await commit([attendance(), receipt(extra)], uid, false);
+    const absent = await fetch(base + '/attendance/' + id, {
+      headers: { Authorization: 'Bearer owner' },
+    });
+    assert.equal(absent.status, 404, 'Failed job must roll back attendance');
+  }
+  await commit([attendance(), receipt()], uid);
+  await commit([receipt()], uid, false);
+  await commit([receipt()], 'push-student', false);
+  // Administrator revocation removes the attendance; a fresh legitimate
+  // check-in must not be blocked by its old completed notification job.
+  await commit([{ delete: `projects/${project}/databases/(default)/documents/attendance/${id}` }]);
+  await commit([attendance(), receipt()], uid);
   for (const collection of [
     'pushDevices',
     'pushJobs',
     'pushSchedules',
     'pushDeliveries',
     'pushRegistrationLimits',
+    'attendancePushOutbox',
   ]) {
     await commit([write(collection + '/private', { active: true })]);
     for (const actor of ['push-head', 'push-student']) {

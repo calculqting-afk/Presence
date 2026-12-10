@@ -6,6 +6,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
+  "services": [{ "binding": "NOTIFICATIONS", "service": "presence-notifications" }],
   "d1_databases": [{
     "binding": "PRESENCE_DB",
     "database_name": "presence-status",

@@ -1,6 +1,7 @@
 import { requireActiveDevice, sessionAuthTime } from '../../admin-api/src/device-session.js';
 import { digest, SafeError } from '../../admin-api/src/firebase.js';
 import { milestones, revisionData, eligible, message, SHARDS, NEVER } from './policy.js';
+import { AttendanceReceiptService } from './attendance-receipts.js';
 const safeId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 export class PushService {
   constructor(db, now = () => Date.now()) {
@@ -25,6 +26,15 @@ export class PushService {
     )
       throw new SafeError(403, 'An active student session is required.');
     return profile;
+  }
+  async receipt(claims, body) {
+    if (!safeId(claims.sub) || !safeId(body.eventId))
+      throw new SafeError(400, 'Invalid attendance reference.');
+    await new AttendanceReceiptService(this.db, this.now).run(
+      `${claims.sub}_${body.eventId}_in`,
+      claims.sub
+    );
+    return { accepted: true };
   }
   async device(claims, body, remove = false) {
     if (
@@ -241,5 +251,8 @@ export class PushService {
       limit: 4,
     });
     await Promise.allSettled(jobs.map((item) => rpc.runJob(item.id)));
+    // A separate bounded pass recovers lost browser wake-ups and failed FCM
+    // attempts without scanning students, events or the full token directory.
+    await rpc.drainReceipts?.(0);
   }
 }

@@ -100,6 +100,38 @@ async function fixture() {
   };
 }
 
+test('QR check-in queues exactly one private receipt and checkout or During never replaces it', async () => {
+  const f = await fixture(),
+    qr = await f.issue(),
+    preview = await f.preview(qr.token);
+  await f.confirm(preview.confirmation);
+  const job = structuredClone(f.store.get('attendancePushOutbox/student_morning_in'));
+  assert.equal(job?.method, 'admin_qr_scan');
+  assert.equal(job?.studentUid, 'student');
+  assert.deepEqual(job?.requestedAt, f.store.get('attendance/student_morning').checkedInAt);
+  assert.equal((await f.preview(qr.token)).existing, true);
+  assert.deepEqual(f.store.get('attendancePushOutbox/student_morning_in'), job);
+});
+
+test('QR can replace a student-button receipt after administrator revocation without retaining old delivery state', async () => {
+  const f = await fixture();
+  f.store.set('attendancePushOutbox/student_morning_in', {
+    method: 'student_button',
+    state: 'completed',
+    dueAt: Number.MAX_SAFE_INTEGER,
+    lease: 'old',
+    sentTo: ['old-device'],
+  });
+  const qr = await f.issue(),
+    preview = await f.preview(qr.token);
+  await f.confirm(preview.confirmation);
+  const job = f.store.get('attendancePushOutbox/student_morning_in');
+  assert.equal(job.method, 'admin_qr_scan');
+  assert.equal(job.dueAt, 0);
+  assert.equal(job.lease, undefined);
+  assert.equal(job.sentTo, undefined);
+});
+
 test('admin QR During confirmation requires checked-in student and preserves original attendance', async () => {
   const f = await fixture(),
     qr = await f.issue(),

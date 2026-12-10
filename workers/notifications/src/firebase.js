@@ -85,10 +85,13 @@ export class PushGateway extends FirebaseGateway {
           'passwordResetRequired',
           'mustChangePassword',
           'passwordResetValidAfter',
+          'sessionId',
           'checkedInAt',
           'attendedAt',
           'checkedOutAt',
           'status',
+          'arrivalStatus',
+          'eventName',
           'studentUid',
           'eventId',
         ],
@@ -121,7 +124,7 @@ export class PushGateway extends FirebaseGateway {
             android: {
               priority: 'HIGH',
               ttl: `${Math.max(0, Math.floor((expiresAt - Date.now()) / 1000))}s`,
-              collapse_key: 'presence-attendance',
+              ...(data.kind === 'checkin-confirmed' ? {} : { collapse_key: 'presence-attendance' }),
               notification: {
                 channel_id: 'attendance-updates',
                 icon: 'ic_stat_attendance',

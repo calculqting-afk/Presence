@@ -1635,7 +1635,8 @@ async function isolatedModule(relative, shared = {}, globals = {}) {
         getDocsFromServer: async () => ({ docs: [] }),
         getDocFromServer: async () => ({ exists: () => false }),
         getDocFromCache: shared.getDocFromCache || (async () => ({ exists: () => false })),
-        writeBatch: () => ({ set() {}, delete() {}, commit: async () => {} }),
+        writeBatch:
+          shared.writeBatch || (() => ({ set() {}, delete() {}, commit: async () => {} })),
       });
     return load(path.resolve(path.dirname(referencing.identifier), specifier.split('?')[0]));
   });
@@ -2329,7 +2330,7 @@ test('reopened sessions reject new check-ins and checkout-only actions in the cl
 });
 
 function attendanceMocks(overrides = {}) {
-  return {
+  const mocks = {
     currentUser: { uid: 'student-1' },
     currentUserProfile: {},
     showDashboardToast: () => {},
@@ -2346,6 +2347,16 @@ function attendanceMocks(overrides = {}) {
     setDoc: async () => {},
     ...overrides,
   };
+  mocks.writeBatch ||= () => {
+    const writes = [];
+    return {
+      set: (...args) => writes.push(args),
+      commit: async () => {
+        for (const args of writes) await mocks.setDoc(...args);
+      },
+    };
+  };
+  return mocks;
 }
 const gridDocument = { querySelector: () => ({ addEventListener() {}, removeEventListener() {} }) };
 
@@ -2921,7 +2932,9 @@ for (const arrivalStatus of ['present', 'late']) {
     await controller.handleEventClick({
       target: { closest: (selector) => (selector === '[data-attend-event]' ? button : null) },
     });
-    assert.equal(writes.length, 1);
+    assert.equal(writes.length, 2);
+    assert.equal(writes[1][0].collection, 'attendancePushOutbox');
+    assert.equal(writes[1][1].method, 'student_button');
     assert.equal(writes[0][0].id, 'student-1_event');
     assert.equal(writes[0][1].arrivalStatus, arrivalStatus);
     assert.equal(writes[0][1].checkedInAt, 'server-time');
@@ -5472,7 +5485,7 @@ for (const outcome of ['late', 'closed', 'cancelled']) {
     await controller.handleEventClick({
       target: { closest: (selector) => (selector === '[data-attend-event]' ? button : null) },
     });
-    assert.equal(writes.length, outcome === 'late' ? 1 : 0);
+    assert.equal(writes.length, outcome === 'late' ? 2 : 0);
     assert.equal(locationProofs, outcome === 'late' ? 1 : 0);
     if (writes.length) assert.equal(writes[0][1].arrivalStatus, 'late');
     else assert.equal(button.disabled, false);
@@ -9771,11 +9784,18 @@ test('fast check-in waits for GPS proof and server acknowledgement, then succeed
         );
         return { exists: () => true, data: () => ({ registered: true }) };
       },
-      setDoc: () => {
-        order.push('write');
-        return new Promise((resolve) => {
-          resolveWrite = resolve;
-        });
+      writeBatch: () => {
+        let writes = 0;
+        return {
+          set: () => writes++,
+          commit: () => {
+            assert.equal(writes, 2, 'Attendance and receipt share one acknowledgement');
+            order.push('write');
+            return new Promise((resolve) => {
+              resolveWrite = resolve;
+            });
+          },
+        };
       },
       showDashboardToast: (title, message, options) => {
         if (options?.attendanceSuccess) messages.push(title);

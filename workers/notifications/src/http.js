@@ -28,7 +28,12 @@ export function endpoint({ verify = verifyToken, service }) {
           enabled: env.PUSH_ENABLED === 'true',
           configured: Boolean(env.PUSH_FIREBASE_SERVICE_ACCOUNT),
         });
-      if (!['/v1/device/register', '/v1/device/unregister'].includes(url.pathname) || url.search)
+      if (
+        !['/v1/device/register', '/v1/device/unregister', '/v1/attendance/receipt'].includes(
+          url.pathname
+        ) ||
+        url.search
+      )
         throw new SafeError(404, 'Not found.');
       if (env.PUSH_ENABLED !== 'true')
         throw new SafeError(503, 'Phone push notifications are not enabled yet.');
@@ -62,6 +67,8 @@ export function endpoint({ verify = verifyToken, service }) {
       if (!body || typeof body !== 'object' || Array.isArray(body))
         throw new SafeError(400, 'Invalid request.');
       const claims = await verify(token);
+      if (url.pathname === '/v1/attendance/receipt')
+        return response(await service(env).receipt(claims, body));
       return response(
         await service(env).device(claims, body, url.pathname.endsWith('/unregister'))
       );

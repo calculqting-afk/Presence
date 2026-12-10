@@ -392,6 +392,17 @@ export class AttendanceQrService {
           409,
           'This QR attendance action was already processed. Ask an Attendance Manager to review it.'
         );
+      if (body.action === 'in')
+        writes.push(
+          this.db.write('attendancePushOutbox/' + id + '_in', {
+            attendanceId: id,
+            studentUid: qr.uid,
+            eventId: body.eventId,
+            method: 'admin_qr_scan',
+            requestedAt: checked,
+            dueAt: 0,
+          })
+        );
       writes.push(
         this.db.write('attendance/' + id, payload, {
           merge: body.action !== 'in',

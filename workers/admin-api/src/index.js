@@ -51,7 +51,7 @@ export function handler({
   gateway = (secret) => new FirebaseGateway(secret),
   fetcher = fetch,
 } = {}) {
-  return async (request, env) => {
+  return async (request, env, context) => {
     const origin = request.headers.get('Origin');
     const allowed = (env.ALLOWED_ORIGINS || '').split(',').includes(origin);
     const headers = {
@@ -282,11 +282,21 @@ export function handler({
       }
       if (qrRoute) {
         const qr = new AttendanceQrService(db, env.ID_PREVIEW_SECRET);
-        return response(
-          url.pathname.startsWith('/v1/student/')
-            ? await qr.issue(claims, body)
-            : await qr.scan(claims, body, url.pathname.endsWith('/confirm'))
-        );
+        const result = url.pathname.startsWith('/v1/student/')
+          ? await qr.issue(claims, body)
+          : await qr.scan(claims, body, url.pathname.endsWith('/confirm'));
+        if (
+          url.pathname.endsWith('/confirm') &&
+          body.action === 'in' &&
+          !result.existing &&
+          env.NOTIFICATIONS
+        ) {
+          const delivery = Promise.resolve()
+            .then(() => env.NOTIFICATIONS.runReceipt(`${result.student.uid}_${body.eventId}_in`))
+            .catch(() => {});
+          context?.waitUntil(delivery);
+        }
+        return response(result);
       }
       if (featureRoute) {
         if (env.FEATURE_READS_ENABLED !== 'true' || !env.PRESENCE_DB)

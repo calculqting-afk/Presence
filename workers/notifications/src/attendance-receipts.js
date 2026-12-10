@@ -1,0 +1,159 @@
+const NEVER = Number.MAX_SAFE_INTEGER;
+const TTL = 24 * 60 * 60 * 1000;
+const PAGE = 8;
+const milliseconds = (value) => (value instanceof Date ? value.getTime() : NaN);
+const safeId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+
+export class AttendanceReceiptService {
+  constructor(db, now = () => Date.now()) {
+    Object.assign(this, { db, now });
+  }
+
+  async run(id, ownerUid) {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,260}$/.test(id)) return false;
+    const db = this.db,
+      path = 'attendancePushOutbox/' + id,
+      now = this.now();
+    let job, lease;
+    await db.transaction(async (get) => {
+      job = null;
+      lease = null;
+      const current = await get(path);
+      if (!current || (ownerUid && current.studentUid !== ownerUid) || current.dueAt > now)
+        return [];
+      const createdAt = milliseconds(current.requestedAt);
+      if (
+        !safeId(current.studentUid) ||
+        !safeId(current.eventId) ||
+        current.attendanceId !== `${current.studentUid}_${current.eventId}` ||
+        id !== current.attendanceId + '_in' ||
+        !['student_button', 'admin_qr_scan'].includes(current.method) ||
+        !Number.isFinite(createdAt) ||
+        // Firestore and the Worker have independent server clocks. A small
+        // difference must not discard an otherwise committed check-in.
+        createdAt > now + 60000 ||
+        now >= createdAt + TTL
+      ) {
+        return [db.write(path, { state: 'expired', dueAt: NEVER }, { merge: true })];
+      }
+      job = current;
+      lease = crypto.randomUUID();
+      return [db.write(path, { lease, dueAt: now + 120000, state: 'sending' }, { merge: true })];
+    });
+    if (!job) return false;
+    let cursor = job.cursor || '',
+      sentTo = job.sentTo || [],
+      done = false,
+      failed = false;
+    const invalid = [];
+    try {
+      const records = await db.batchGet([
+        `students/${job.studentUid}`,
+        `accountSessions/${job.studentUid}`,
+        `attendance/${job.attendanceId}`,
+      ]);
+      const student = records.get(`students/${job.studentUid}`),
+        session = records.get(`accountSessions/${job.studentUid}`),
+        record = records.get(`attendance/${job.attendanceId}`);
+      const valid =
+        student?.active === true &&
+        !student.passwordResetRequired &&
+        !student.mustChangePassword &&
+        record?.studentUid === job.studentUid &&
+        record.eventId === job.eventId &&
+        ['checked-in', 'completed'].includes(record.status) &&
+        ['present', 'late'].includes(record.arrivalStatus) &&
+        milliseconds(record.checkedInAt) === milliseconds(job.requestedAt);
+      if (!valid) done = true;
+      else {
+        const devices = await db.query('pushDevices', [['uid', 'EQUAL', job.studentUid]], {
+          limit: PAGE,
+          after: cursor || undefined,
+        });
+        const delivered = new Set(sentTo);
+        const expiresAt = milliseconds(job.requestedAt) + TTL;
+        const recordedTime = new Intl.DateTimeFormat('en-PH', {
+          timeZone: 'Asia/Manila',
+          hour: 'numeric',
+          minute: '2-digit',
+        }).format(record.checkedInAt);
+        const notification = {
+          title: 'Attendance confirmed',
+          body: `Your check-in for ${String(record.eventName || 'the event').slice(0, 160)} was recorded at ${recordedTime} (Philippine time). Status: ${record.arrivalStatus === 'late' ? 'Late' : 'Present'}.`,
+        };
+        const results = await Promise.allSettled(
+          devices.map(async (device) => {
+            if (delivered.has(device.id)) return;
+            if (
+              !device.active ||
+              device.expiresAt <= this.now() ||
+              (session && (!device.sessionId || session.sessionId !== device.sessionId)) ||
+              (student.passwordResetValidAfter &&
+                device.authTime <= student.passwordResetValidAfter)
+            )
+              return;
+            const status = await db.send(
+              device.token,
+              notification,
+              {
+                presenceAttendance: 'true',
+                recipientUid: job.studentUid,
+                eventId: job.eventId,
+                kind: 'checkin-confirmed',
+                key: id,
+                method: job.method,
+                expiresAt: String(expiresAt),
+              },
+              'receipt-' + id,
+              expiresAt
+            );
+            if (status === 'unregistered') invalid.push(device);
+            delivered.add(device.id);
+          })
+        );
+        failed = results.some((result) => result.status === 'rejected');
+        if (failed) sentTo = [...delivered];
+        else {
+          cursor = devices.at(-1)?.id || cursor;
+          sentTo = [];
+          done = devices.length < PAGE;
+        }
+      }
+    } catch {
+      failed = true;
+    }
+    await db.transaction(async (get) => {
+      const current = await get(path);
+      if (current?.lease !== lease) return [];
+      const writes = [],
+        attempts = (job.attempts || 0) + (failed ? 1 : 0),
+        terminal = done || attempts >= 8;
+      for (const device of invalid) {
+        const latest = await get('pushDevices/' + device.id);
+        if (latest?.token === device.token && latest?.updatedAt === device.updatedAt)
+          writes.push(db.write('pushDevices/' + device.id, { active: false }, { merge: true }));
+      }
+      writes.push(
+        db.write(
+          path,
+          {
+            state: done ? 'completed' : terminal ? 'failed' : 'pending',
+            dueAt: terminal
+              ? NEVER
+              : failed
+                ? this.now() + Math.min(3600000, 30000 * 2 ** Math.min(attempts - 1, 7))
+                : 0,
+            attempts,
+            cursor,
+            sentTo,
+            lease: '',
+            updatedAt: this.now(),
+          },
+          { merge: true }
+        )
+      );
+      return writes;
+    });
+    return done && !failed;
+  }
+}

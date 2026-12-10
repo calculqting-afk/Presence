@@ -1,5 +1,9 @@
 import { attendanceMilliseconds } from '../../core/attendance/AttendanceTimePolicy.js';
-import { getDocFromCache } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
+import {
+  getDocFromCache,
+  writeBatch,
+} from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
+import { AttendanceCheckInWriter } from './AttendanceCheckInWriter.js';
 import {
   currentUser,
   currentUserProfile,
@@ -25,6 +29,23 @@ export class StudentAttendanceController {
   constructor({ getState, setFaceRegistration, showError, bridge, checkIn, readiness }) {
     Object.assign(this, { getState, setFaceRegistration, showError, bridge, checkIn, readiness });
     this.locationSamples = new WeakMap();
+    this.checkInWriter = new AttendanceCheckInWriter({
+      db,
+      doc,
+      writeBatch,
+      serverTimestamp,
+      wake: (eventId) => {
+        this.pushApi ||= new PasswordResetApi({
+          url: 'https://presence-notifications.mikhailovna2007.workers.dev',
+        });
+        return this.pushApi.call(
+          '/v1/attendance/receipt',
+          currentUser,
+          { eventId },
+          { forceRefresh: false }
+        );
+      },
+    });
     this.submission = new AttendanceSubmissionService({
       read: getDocFromServer,
       readAcknowledged: getDocFromCache,
@@ -40,7 +61,9 @@ export class StudentAttendanceController {
             sampledAt: this.locationSamples.get(location),
           });
         }
-        return setDoc(reference, payload, options);
+        return payload.status === 'checked-in' && !options?.merge
+          ? this.checkInWriter.write(reference, payload)
+          : setDoc(reference, payload, options);
       },
       onWaiting: () =>
         showDashboardToast(
