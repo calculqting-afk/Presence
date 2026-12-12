@@ -44,7 +44,13 @@ export class AttendanceReceiptService {
     let cursor = job.cursor || '',
       sentTo = job.sentTo || [],
       done = false,
-      failed = false;
+      failed = false,
+      waitingForDevice = false,
+      acceptedDevices = job.acceptedDevices || 0,
+      lastOutcome = 'pending';
+    const legacyDeliveryUnknown =
+      job.legacyDeliveryUnknown === true ||
+      (!Object.hasOwn(job, 'acceptedDevices') && Boolean(job.cursor || job.sentTo?.length));
     const invalid = [];
     try {
       const records = await db.batchGet([
@@ -64,9 +70,18 @@ export class AttendanceReceiptService {
         ['checked-in', 'completed'].includes(record.status) &&
         ['present', 'late'].includes(record.arrivalStatus) &&
         milliseconds(record.checkedInAt) === milliseconds(job.requestedAt);
-      if (!valid) done = true;
-      else {
-        const devices = await db.query('pushDevices', [['uid', 'EQUAL', job.studentUid]], {
+      if (!valid) {
+        done = true;
+        lastOutcome = 'record-unavailable';
+      } else {
+        // Historical/disabled installations must not consume the first page
+        // and postpone the current phone until a later cron invocation.
+        const deviceFilters = [
+          ['uid', 'EQUAL', job.studentUid],
+          ['active', 'EQUAL', true],
+        ];
+        if (session?.sessionId) deviceFilters.push(['sessionId', 'EQUAL', session.sessionId]);
+        const devices = await db.query('pushDevices', deviceFilters, {
           limit: PAGE,
           after: cursor || undefined,
         });
@@ -108,26 +123,46 @@ export class AttendanceReceiptService {
               expiresAt
             );
             if (status === 'unregistered') invalid.push(device);
+            if (status === 'sent') acceptedDevices++;
             delivered.add(device.id);
           })
         );
         failed = results.some((result) => result.status === 'rejected');
+        lastOutcome = failed
+          ? 'delivery-retry'
+          : acceptedDevices > 0
+            ? 'accepted-by-fcm'
+            : 'scanning-devices';
         if (failed) sentTo = [...delivered];
         else {
           cursor = devices.at(-1)?.id || cursor;
           sentTo = [];
           done = devices.length < PAGE;
+          if (done && acceptedDevices === 0 && legacyDeliveryUnknown) {
+            // Older jobs did not record accepted counts. Never rewind their
+            // acknowledged cursor: doing so could resend already handled phones.
+            lastOutcome = 'legacy-delivery-state-unknown';
+          } else if (done && acceptedDevices === 0) {
+            // Registration is asynchronous and may finish after check-in. Keep
+            // a bounded retry window instead of permanently losing the receipt.
+            waitingForDevice = true;
+            done = false;
+            cursor = '';
+            lastOutcome = 'awaiting-device';
+          }
         }
       }
     } catch {
       failed = true;
+      lastOutcome = 'delivery-retry';
     }
     await db.transaction(async (get) => {
       const current = await get(path);
       if (current?.lease !== lease) return [];
       const writes = [],
         attempts = (job.attempts || 0) + (failed ? 1 : 0),
-        terminal = done || attempts >= 8;
+        deviceWaits = (job.deviceWaits || 0) + (waitingForDevice ? 1 : 0),
+        terminal = done || attempts >= 8 || (waitingForDevice && deviceWaits >= 3);
       for (const device of invalid) {
         const latest = await get('pushDevices/' + device.id);
         if (latest?.token === device.token && latest?.updatedAt === device.updatedAt)
@@ -137,13 +172,27 @@ export class AttendanceReceiptService {
         db.write(
           path,
           {
-            state: done ? 'completed' : terminal ? 'failed' : 'pending',
+            state: done
+              ? acceptedDevices > 0
+                ? 'completed'
+                : 'skipped'
+              : terminal
+                ? waitingForDevice
+                  ? 'no-device'
+                  : 'failed'
+                : 'pending',
             dueAt: terminal
               ? NEVER
-              : failed
-                ? this.now() + Math.min(3600000, 30000 * 2 ** Math.min(attempts - 1, 7))
-                : 0,
+              : waitingForDevice
+                ? this.now() + 30000
+                : failed
+                  ? this.now() + Math.min(3600000, 30000 * 2 ** Math.min(attempts - 1, 7))
+                  : 0,
             attempts,
+            deviceWaits,
+            acceptedDevices,
+            legacyDeliveryUnknown,
+            lastOutcome,
             cursor,
             sentTo,
             lease: '',

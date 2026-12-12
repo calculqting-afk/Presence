@@ -21,7 +21,9 @@ temporary failures are recovered by the existing once-per-minute notification
 cron. Its fallback is bounded to 12 pages of 24 jobs per invocation; a larger
 backlog can take multiple ticks. Push timing is not guaranteed.
 
-The receipt handler queries devices by student UID, not by whole-school shard.
+The receipt handler queries active devices by student UID and, when present, the
+current login session, not by whole-school shard. Historical inactive or signed-out
+registrations cannot consume the first page and postpone the current phone.
 It verifies the current profile, device session and saved attendance, uses the
 saved check-in time, and processes eight devices per page. A normal one-device
 receipt uses six Worker document reads: two job reads, three validation records
@@ -38,6 +40,22 @@ FCM acceptance does not establish phone delivery or that the student read it.
 Unregistered tokens are deactivated only if their registration has not changed.
 Receipts omit the reminder collapse key so queued confirmations are not collapsed
 into event reminders. Existing notification permission and tap handling are reused.
+
+In v1.9.3, a foreground `checkin-confirmed` message shows the existing in-app popup
+and calls the Android AttendanceConfirmation bridge after recipient/expiry/dedupe
+checks. The bridge posts on the existing high-importance attendance-updates channel,
+using the same receipt tag/id as background FCM and an immutable app-only tap intent.
+It adds no database reads, network requests or push sends. Other reminder kinds keep
+their current foreground behavior. Blocked permission/channel settings do not affect
+saved attendance or the in-app popup. Android controls whether a heads-up banner or
+sound is allowed. Background notification display still uses normal FCM handling.
+
+If no eligible device is registered yet, the job waits for registration instead
+of claiming completion. Device availability is checked at most three times, with
+30-second minimum delays and cron recovery, then stops as `no-device`. These extra
+reads are limited to accounts without an eligible registered phone. Private job
+diagnostics distinguish waiting, unavailable attendance and FCM-accepted delivery;
+FCM acceptance is still not proof of a visible notification.
 
 ## Deployment order
 

@@ -10,6 +10,7 @@ globalThis.PresenceNative = {
   geolocation: Geolocation,
   localNotifications: LocalNotifications,
   pushNotifications: PushNotifications,
+  attendanceConfirmation: registerPlugin('AttendanceConfirmation'),
   attendancePdf: registerPlugin('AttendancePdf'),
   attendanceSpreadsheet: registerPlugin('AttendanceSpreadsheet'),
   attendanceQrImage: registerPlugin('AttendanceQrImage'),

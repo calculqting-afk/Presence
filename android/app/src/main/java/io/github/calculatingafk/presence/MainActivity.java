@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AttendancePdfPlugin.class);
         registerPlugin(AttendanceSpreadsheetPlugin.class);
         registerPlugin(AttendanceQrImagePlugin.class);
+        registerPlugin(AttendanceConfirmationPlugin.class);
         registerPlugin(AppUpdatesPlugin.class);
         super.onCreate(savedInstanceState);
     }

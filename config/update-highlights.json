@@ -1,4 +1,9 @@
 {
+  "1.9.3": [
+    "Successful check-ins show both the in-app confirmation and an Android notification.",
+    "Tap the notification to open the event; banner and sound respect your phone settings.",
+    "Other reminders, location checks, attendance records and existing accounts stay unchanged."
+  ],
   "1.9.2": [
     "Receive phone confirmations after successful student-button or admin QR check-ins.",
     "Notification retries run separately without changing saved attendance.",

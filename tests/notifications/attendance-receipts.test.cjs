@@ -107,7 +107,11 @@ test('receipt delivery targets only the saved student, uses saved time and does 
   assert.match(f.sent[0][1].body, /8:00/);
   assert.equal(f.sent[0][2].recipientUid, 'student');
   assert.equal(f.sent[0][2].kind, 'checkin-confirmed');
-  assert.deepEqual(f.queries[0].filters, [['uid', 'EQUAL', 'student']]);
+  assert.deepEqual(f.queries[0].filters, [
+    ['uid', 'EQUAL', 'student'],
+    ['active', 'EQUAL', true],
+    ['sessionId', 'EQUAL', 'session'],
+  ]);
   assert.equal(f.store.get('attendancePushOutbox/student_event_in').state, 'completed');
   await f.service.run('student_event_in');
   assert.equal(f.sent.length, 1);
@@ -305,4 +309,105 @@ test('a small Firestore and Worker clock difference does not discard an acknowle
   await f.service.run('student_event_in');
   assert.equal(f.sent.length, 1);
   assert.equal(f.store.get('attendancePushOutbox/student_event_in').state, 'completed');
+});
+
+test('inactive registration history cannot delay confirmation for the current phone', async () => {
+  const f = await fixture();
+  for (let i = 0; i < 16; i++)
+    f.store.set(`pushDevices/aaa-inactive-${i}`, {
+      ...f.store.get('pushDevices/device'),
+      active: false,
+      token: 'old-' + i,
+    });
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0][0], 'test-token');
+  assert.equal(f.store.get('attendancePushOutbox/student_event_in').state, 'completed');
+});
+
+test('old signed-in sessions cannot crowd the current phone out of the first device page', async () => {
+  const f = await fixture();
+  for (let i = 0; i < 16; i++)
+    f.store.set(`pushDevices/aaa-old-session-${i}`, {
+      ...f.store.get('pushDevices/device'),
+      sessionId: 'old-session',
+      token: 'old-' + i,
+    });
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0][0], 'test-token');
+});
+
+test('a phone registering shortly after check-in can still receive its saved confirmation', async () => {
+  const f = await fixture(),
+    phone = f.store.get('pushDevices/device');
+  f.store.delete('pushDevices/device');
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.store.get('attendancePushOutbox/student_event_in').state, 'pending');
+  assert.equal(f.store.get('attendancePushOutbox/student_event_in').lastOutcome, 'awaiting-device');
+  f.advance(60000);
+  f.store.set('pushDevices/device', phone);
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.store.get('attendancePushOutbox/student_event_in').acceptedDevices, 1);
+});
+
+test('missing registration retries are bounded and never alter saved attendance', async () => {
+  const f = await fixture(),
+    before = structuredClone(f.store.get('attendance/student_event'));
+  f.store.delete('pushDevices/device');
+  for (let i = 0; i < 3; i++) {
+    await f.service.run('student_event_in');
+    f.advance(60000);
+  }
+  assert.equal(f.store.get('attendancePushOutbox/student_event_in').state, 'no-device');
+  assert.deepEqual(f.store.get('attendance/student_event'), before);
+  assert.equal(f.sent.length, 0);
+});
+
+test('record removal cancels confirmation with an explicit outcome instead of claiming delivery', async () => {
+  const f = await fixture();
+  f.store.delete('attendance/student_event');
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 0);
+  assert.equal(
+    f.store.get('attendancePushOutbox/student_event_in').lastOutcome,
+    'record-unavailable'
+  );
+  assert.equal(f.store.get('attendancePushOutbox/student_event_in').acceptedDevices, 0);
+});
+
+test('legacy pagination progress never rewinds and resends already acknowledged phones', async () => {
+  const f = await fixture(),
+    phone = f.store.get('pushDevices/device');
+  for (let i = 0; i < 7; i++)
+    f.store.set('pushDevices/phone-' + i, { ...phone, token: 'legacy-' + i });
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 8);
+  const job = f.store.get('attendancePushOutbox/student_event_in');
+  delete job.acceptedDevices;
+  delete job.lastOutcome;
+  await f.service.run('student_event_in');
+  f.advance(60000);
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 8, 'Pre-update pagination progress must not trigger a replay');
+});
+
+test('legacy unknown delivery state survives additional pages without replaying acknowledged phones', async () => {
+  const f = await fixture(),
+    phone = f.store.get('pushDevices/device');
+  for (let i = 0; i < 7; i++)
+    f.store.set('pushDevices/phone-' + i, { ...phone, token: 'legacy-' + i });
+  for (let i = 0; i < 8; i++)
+    f.store.set('pushDevices/zz-expired-' + i, { ...phone, token: 'expired-' + i, expiresAt: 0 });
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 8);
+  const job = f.store.get('attendancePushOutbox/student_event_in');
+  delete job.acceptedDevices;
+  await f.service.run('student_event_in');
+  await f.service.run('student_event_in');
+  f.advance(60000);
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 8);
 });

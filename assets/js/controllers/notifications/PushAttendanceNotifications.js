@@ -178,6 +178,23 @@ export class PushAttendanceNotifications {
       notification.title || 'Attendance update',
       notification.body || 'Open Events to view the latest schedule.'
     );
+    if (
+      notification.data.kind === 'checkin-confirmed' &&
+      this.native?.isNative &&
+      this.native.attendanceConfirmation?.show
+    ) {
+      void Promise.resolve()
+        .then(() => {
+          // Account/logout state can change before the native bridge is invoked.
+          if (!this.valid(notification)) return;
+          return this.native.attendanceConfirmation.show({
+            ...notification.data,
+            title: notification.title || 'Attendance confirmed',
+            body: notification.body || 'Your check-in was recorded.',
+          });
+        })
+        .catch(() => {}); // A blocked Android alert must not affect saved attendance.
+    }
   }
   open(notification) {
     // A tap opens the current schedule, including when the notice has expired.
