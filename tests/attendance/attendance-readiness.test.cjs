@@ -5,9 +5,18 @@ async function fixture(options = {}) {
   const { AttendanceReadinessController } =
     await import('../../assets/js/controllers/attendance/AttendanceReadinessController.js');
   const fields = new Map();
+  const rows = new Map();
   const field = (selector) => {
     if (!fields.has(selector))
-      fields.set(selector, { textContent: '', disabled: false, hidden: false });
+      fields.set(selector, {
+        textContent: '',
+        disabled: false,
+        hidden: false,
+        closest: () => {
+          if (!rows.has(selector)) rows.set(selector, { dataset: {} });
+          return rows.get(selector);
+        },
+      });
     return fields.get(selector);
   };
   const dialog = Object.assign(new EventTarget(), {
@@ -40,7 +49,7 @@ async function fixture(options = {}) {
   });
   const pending = controller.require({ requiresGeofence: options.geofence !== false });
   await new Promise((resolve) => setImmediate(resolve));
-  return { controller, pending, window, dialog, field };
+  return { controller, pending, window, dialog, field, rows };
 }
 
 test('readiness requires explicit GPS check only for events requiring location', async () => {
@@ -152,4 +161,37 @@ test('Android Back cancels preparation without allowing late checks to proceed',
   f.window.dispatchEvent(new Event('presence:readiness-back'));
   assert.equal(await f.pending, false);
   assert.equal(f.controller.dialog, null);
+});
+
+test('compact readiness indicators follow pending, ready and expired GPS without additional registration reads', async () => {
+  let reads = 0,
+    resolveLocation;
+  const f = await fixture({
+    readFace: async () => {
+      reads++;
+      return true;
+    },
+    location: {
+      read: () =>
+        new Promise((resolve) => {
+          resolveLocation = resolve;
+        }),
+    },
+  });
+  assert.equal(f.rows.get('[data-state="internet"]').dataset.tone, 'ready');
+  assert.equal(f.rows.get('[data-state="face"]').dataset.tone, 'ready');
+  const checking = f.controller.checkLocation(f.dialog);
+  assert.equal(f.rows.get('[data-state="gps"]').dataset.tone, 'checking');
+  assert.equal(f.controller.ready(), false);
+  resolveLocation({ timestamp: Date.now(), coords: { latitude: 10, longitude: 124, accuracy: 5 } });
+  await checking;
+  assert.equal(f.rows.get('[data-state="gps"]').dataset.tone, 'ready');
+  assert.equal(f.controller.ready(), true);
+  f.controller.locationAt = Date.now() - 31000;
+  f.controller.render();
+  assert.equal(f.rows.get('[data-state="gps"]').dataset.tone, 'warning');
+  assert.equal(f.field('[data-action="continue"]').disabled, true);
+  assert.equal(reads, 1);
+  f.controller.close(false);
+  assert.equal(await f.pending, false);
 });

@@ -22,7 +22,42 @@ export class AttendanceReadinessController {
     this.dialog = dialog;
     dialog.className = 'attendance-readiness';
     dialog.setAttribute('aria-labelledby', 'readinessTitle');
-    dialog.innerHTML = `<h2 id="readinessTitle">Ready to check in?</h2><p>Check your device before continuing. Attendance is saved only after the final checks.</p><ul class="readiness-list"><li><strong>Internet</strong><span data-state="internet" role="status">Checking connection…</span></li><li><strong>Face registration</strong><span data-state="face" role="status">Checking registration…</span><button type="button" data-action="face" hidden>Register face</button></li><li><strong>Location permission</strong><span data-state="permission" role="status">Checking permission…</span></li><li><strong>GPS</strong><span data-state="gps" role="status"></span><button type="button" data-action="location">Check location</button></li></ul><p class="readiness-note">Location readiness does not confirm that you are inside the event boundary.</p><div class="readiness-actions"><button type="button" data-action="cancel">Cancel</button><button type="button" data-action="retry">Check again</button><button type="button" data-action="continue" class="primary-button" disabled>Continue to check in</button></div>`;
+    dialog.setAttribute('aria-describedby', 'readinessDescription');
+    const checks = [
+      ['internet', 'Internet', 'Checking connection…', ''],
+      [
+        'face',
+        'Face registration',
+        'Checking registration…',
+        '<button type="button" data-action="face" hidden>Register face</button>',
+      ],
+      ['permission', 'Location access', 'Checking permission…', ''],
+      [
+        'gps',
+        'GPS location',
+        'Waiting for a location check',
+        '<button type="button" data-action="location">Check location</button>',
+      ],
+    ]
+      .map(
+        ([name, label, status, action]) => `<li data-check="${name}" data-tone="checking">
+      <span class="readiness-indicator" aria-hidden="true"></span>
+      <div class="readiness-check-content"><strong>${label}</strong><span data-state="${name}" role="status">${status}</span>${action}</div>
+    </li>`
+      )
+      .join('');
+    dialog.innerHTML = `<header class="readiness-header">
+      <h2 id="readinessTitle" tabindex="-1" autofocus>Ready to check in?</h2>
+      <p id="readinessDescription">Attendance is saved only after the final checks.</p>
+    </header>
+    <div class="readiness-body"><ul class="readiness-list">${checks}</ul>
+      <p class="readiness-note">${event.requiresGeofence ? 'Your event’s location boundary is verified in the next step.' : 'Location is not required for this event.'}</p>
+    </div>
+    <footer class="readiness-actions">
+      <button type="button" data-action="cancel">Cancel</button>
+      <button type="button" data-action="retry">Check again</button>
+      <button type="button" data-action="continue" class="primary-button" disabled>Continue to check in</button>
+    </footer>`;
     this.document.body.append(dialog);
     this.document.body.setAttribute('data-attendance-readiness', '');
     this.pending = new Promise((resolve) => {
@@ -45,7 +80,7 @@ export class AttendanceReadinessController {
     });
     this.onOffline = () => {
       this.connected = false;
-      this.state('internet', 'Offline — reconnect, then select Check again.');
+      this.state('internet', 'Offline — reconnect, then check again.', 'error');
       this.render();
     };
     this.onOnline = () => {
@@ -61,9 +96,13 @@ export class AttendanceReadinessController {
     void this.check(dialog);
     return this.pending;
   }
-  state(name, text) {
+  state(name, text, tone = 'checking') {
     const node = this.dialog?.querySelector(`[data-state="${name}"]`);
-    if (node) node.textContent = text;
+    if (node) {
+      node.textContent = text;
+      const row = node.closest?.('[data-check]');
+      if (row) row.dataset.tone = tone;
+    }
   }
   ready() {
     return (
@@ -77,7 +116,7 @@ export class AttendanceReadinessController {
     if (!this.dialog) return;
     this.dialog.querySelector('[data-action="continue"]').disabled = !this.ready();
     if (this.event.requiresGeofence && this.locationAt && Date.now() - this.locationAt >= 30000) {
-      this.state('gps', 'Location check expired — select Check location again.');
+      this.state('gps', 'Location check expired — check location again.', 'warning');
     }
   }
   async check(dialog) {
@@ -93,10 +132,11 @@ export class AttendanceReadinessController {
       if (this.dialog !== dialog) return;
       this.connected = true;
       this.faceReady = registered === true;
-      this.state('internet', 'Connected — server reached');
+      this.state('internet', 'Connected to the server', 'ready');
       this.state(
         'face',
-        this.faceReady ? 'Registered' : 'Not registered — complete face registration.'
+        this.faceReady ? 'Registered' : 'Registration needed before check-in',
+        this.faceReady ? 'ready' : 'error'
       );
       dialog.querySelector('[data-action="face"]').hidden = this.faceReady;
     } catch {
@@ -105,9 +145,10 @@ export class AttendanceReadinessController {
         'internet',
         this.window.navigator?.onLine === false
           ? 'Offline — reconnect and try again.'
-          : 'Server check failed — check your connection and retry.'
+          : 'Cannot reach the server — check again.',
+        'error'
       );
-      this.state('face', 'Not verified — select Check again.');
+      this.state('face', 'Not verified — check again.', 'warning');
     } finally {
       if (this.checking === dialog) this.checking = null;
       if (this.dialog === dialog) {
@@ -119,12 +160,12 @@ export class AttendanceReadinessController {
   async checkPermission(dialog) {
     dialog.querySelector('[data-action="location"]').hidden = !this.event.requiresGeofence;
     if (!this.event.requiresGeofence) {
-      this.state('permission', 'Not required for this event');
-      this.state('gps', 'Not required for this event');
+      this.state('permission', 'Not required for this event', 'neutral');
+      this.state('gps', 'Not required for this event', 'neutral');
       return;
     }
     if (!this.locationAt)
-      this.state('gps', 'Not checked — turn on device location, then select Check location.');
+      this.state('gps', 'Tap Check location to get a fresh reading.', 'neutral');
     try {
       const native = this.native();
       const result = native?.isNative
@@ -137,12 +178,13 @@ export class AttendanceReadinessController {
         state === 'granted'
           ? 'Allowed'
           : state === 'denied'
-            ? 'Blocked — allow location in site/app settings, then retry.'
-            : 'Not granted yet — select Check location.'
+            ? 'Blocked — allow location in app or site settings.'
+            : 'Allow access when you check location.',
+        state === 'granted' ? 'ready' : state === 'denied' ? 'error' : 'neutral'
       );
     } catch {
       if (this.dialog === dialog)
-        this.state('permission', 'Select Check location to verify access.');
+        this.state('permission', 'Check location to verify access.', 'neutral');
     }
   }
   async checkLocation(dialog) {
@@ -161,16 +203,13 @@ export class AttendanceReadinessController {
       const issue = attendanceLocationIssue({ latitude, longitude, accuracy }, position.timestamp);
       if (issue) throw new Error(issue);
       this.locationAt = position.timestamp;
-      this.state('permission', 'Allowed');
-      this.state(
-        'gps',
-        `Location received (accuracy ±${Math.round(accuracy)} m). Final boundary verification follows.`
-      );
+      this.state('permission', 'Allowed', 'ready');
+      this.state('gps', `Location received · accuracy ±${Math.round(accuracy)} m`, 'ready');
     } catch (error) {
       if (this.dialog !== dialog) return;
-      this.state('gps', error.message || 'Turn on device location and retry.');
+      this.state('gps', error.message || 'Turn on device location and retry.', 'error');
       if (error.locationErrorCode === 1 || error.code === 1)
-        this.state('permission', 'Blocked — allow location in site/app settings, then retry.');
+        this.state('permission', 'Blocked — allow location in app or site settings.', 'error');
     } finally {
       if (this.locating === dialog) this.locating = null;
       if (this.dialog === dialog) {

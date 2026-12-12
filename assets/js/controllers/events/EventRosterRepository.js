@@ -140,19 +140,27 @@ export function stagePrivateEventRoster(
   batch,
   reference,
   record,
-  { rosterReference, deleteField, options } = {}
+  { rosterReference, deleteField, options, previous } = {}
 ) {
   const { attendanceRoster, rosterCourses, rosterPending, ...publicRecord } = record;
   publicRecord.rosterPrivacy = true;
   if (attendanceRoster) {
     publicRecord.rosterId = reference.id;
-    batch.set(rosterReference(reference.id), {
-      eventId: reference.id,
-      attendanceRoster,
-      ...(rosterCourses ? { rosterCourses } : {}),
-      rosterVersion: record.rosterVersion || 0,
-      rosterCapturedAt: record.rosterCapturedAt,
-    });
+    const unchanged =
+      options &&
+      previous?.rosterId === reference.id &&
+      previous.rosterVersion === record.rosterVersion &&
+      previous.rosterCapturedAt === record.rosterCapturedAt &&
+      previous.attendanceRoster === attendanceRoster &&
+      previous.rosterCourses === rosterCourses;
+    if (!unchanged)
+      batch.set(rosterReference(reference.id), {
+        eventId: reference.id,
+        attendanceRoster,
+        ...(rosterCourses ? { rosterCourses } : {}),
+        rosterVersion: record.rosterVersion || 0,
+        rosterCapturedAt: record.rosterCapturedAt,
+      });
     if (options) publicRecord.attendanceRoster = deleteField();
   }
   batch.set(

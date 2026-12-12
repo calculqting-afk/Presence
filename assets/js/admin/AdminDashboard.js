@@ -4158,7 +4158,7 @@ export class AdminDashboard {
       } else
         Object.assign(
           record,
-          EventAudiencePolicy.assignment(dashboard.students, sections, previousEvent, {
+          EventAudiencePolicy.assignmentForSave(dashboard.students, sections, previousEvent, {
             timestamp: serverTimestamp,
             groups,
           })
@@ -4257,6 +4257,7 @@ export class AdminDashboard {
       if (id) {
         const batch = writeBatch(db);
         stagePrivateEventRoster(batch, doc(db, 'events', id), record, {
+          previous: previousEvent,
           rosterReference: (key) => doc(db, 'eventRosters', key),
           deleteField,
           options: { merge: true },
@@ -4425,7 +4426,7 @@ export class AdminDashboard {
       {
         rosterReference: (key) => doc(db, 'eventRosters', key),
         deleteField,
-        ...(previous ? { options: { merge: true } } : {}),
+        ...(previous ? { options: { merge: true }, previous } : {}),
       }
     );
     batch.set(doc(db, 'eventGeofences', reference.id), geofence);
