@@ -116,6 +116,43 @@ export class EventAudiencePolicy {
       opened && ((assigned && assigned > opened) || this.date(student.createdAt) > opened)
     );
   }
+  static assignmentForSave(students, sections, previous, options) {
+    const groups = options.groups === undefined ? undefined : this.normalizeGroups(options.groups);
+    const selected = [
+      ...new Set(
+        groups === undefined
+          ? sections
+          : Object.keys(groups).length
+            ? Object.values(groups).flat()
+            : this.sections
+      ),
+    ].sort();
+    if (
+      previous?.rosterId &&
+      this.sameGroups(groups, previous) &&
+      JSON.stringify(selected) === JSON.stringify([...this.selected(previous)].sort())
+    ) {
+      if (!previous.attendanceRoster || (previous.audienceGroups && !previous.rosterCourses))
+        throw new Error('Saved participants are unavailable. Reload the event before saving.');
+      return Object.fromEntries(
+        [
+          'audience',
+          'audienceSections',
+          'sectionAssignedAt',
+          'audienceGroups',
+          'audienceGroupAssignedAt',
+          'attendanceRoster',
+          'rosterCourses',
+          'rosterId',
+          'rosterVersion',
+          'rosterCapturedAt',
+        ]
+          .filter((key) => Object.hasOwn(previous, key))
+          .map((key) => [key, previous[key]])
+      );
+    }
+    return this.assignment(students, sections, previous, options);
+  }
   static assignment(students, sections, previous, { now = new Date(), timestamp, groups }) {
     const courseGroups = groups === undefined ? undefined : this.normalizeGroups(groups);
     if (courseGroups)

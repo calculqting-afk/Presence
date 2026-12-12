@@ -241,7 +241,11 @@ export class EventSessionPolicy {
     } else
       Object.assign(
         secondary,
-        EventAudiencePolicy.assignment(students, sections, afternoon, { now, timestamp, groups })
+        EventAudiencePolicy.assignmentForSave(students, sections, afternoon, {
+          now,
+          timestamp,
+          groups,
+        })
       );
     return { primary, afternoon: secondary };
   }

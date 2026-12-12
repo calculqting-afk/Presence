@@ -1328,20 +1328,215 @@ button, a, summary { touch-action: manipulation; }
 #attendanceRevocationModal #revocationTimes,
 #attendanceRevocationModal #revocationWarning { font-size: .88rem; line-height: 1.6; overflow-wrap: anywhere; }
 
-/* Check-in preparation: compact desktop dialog, scrollable phone layout. */
-.attendance-readiness { width:min(520px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; box-sizing:border-box; border:1px solid var(--line,#39516b); border-radius:20px; padding:24px; background:var(--surface,#fff); color:var(--ink,#12213d); }
-.attendance-readiness::backdrop { background:rgb(3 12 27 / .7); backdrop-filter:blur(3px); }
-.attendance-readiness h2 { margin:0 0 10px; font-size:1.35rem; }
-.attendance-readiness p { line-height:1.5; }
-.readiness-list { list-style:none; padding:0; display:grid; gap:10px; }
-.readiness-list li { display:grid; gap:6px; padding:12px; border:1px solid var(--line,#39516b); border-radius:12px; }
-.readiness-list span,.readiness-note { font-size:.88rem; line-height:1.45; }
-.attendance-readiness button { min-height:44px; padding:10px 14px; border:1px solid var(--line,#39516b); border-radius:10px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
-.readiness-list button { justify-self:start; }
-.readiness-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
-.attendance-readiness .primary-button { background:#1769e8; color:#fff; }
-.attendance-readiness button:disabled { opacity:.55; cursor:default; }
-.attendance-readiness [hidden] { display:none; }
+/* Check-in preparation: only the checklist scrolls; actions stay in view. */
+.attendance-readiness {
+  --readiness-muted: #52627a;
+  width: min(440px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--line, #39516b);
+  border-radius: 20px;
+  padding: 0;
+  background: var(--surface, #fff);
+  color: var(--ink, #12213d);
+  box-shadow: 0 20px 64px rgb(0 0 0 / 0.2);
+  text-align: left;
+}
+.attendance-readiness[open] {
+  display: flex;
+  flex-direction: column;
+}
+:root[data-theme='dark'] .attendance-readiness {
+  --readiness-muted: #b1bfd4;
+}
+.attendance-readiness::backdrop {
+  background: rgb(3 12 27 / 0.7);
+  backdrop-filter: blur(3px);
+}
+.readiness-header {
+  flex: none;
+  padding: 18px 20px 12px;
+}
+.attendance-readiness h2 {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.readiness-header h2:focus {
+  outline: none;
+}
+.attendance-readiness p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--readiness-muted, #52627a);
+}
+.readiness-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px;
+}
+.readiness-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line, #39516b);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.readiness-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  padding: 11px 14px;
+}
+.readiness-list li + li {
+  border-top: 1px solid var(--line, #39516b);
+}
+.readiness-check-content {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.readiness-check-content strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.readiness-check-content > span {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--readiness-muted, #52627a);
+  overflow-wrap: anywhere;
+}
+.readiness-indicator {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--line, #e3e9f1);
+  color: var(--readiness-muted, #52627a);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.readiness-indicator::before {
+  content: '·';
+}
+.readiness-list [data-tone='ready'] .readiness-indicator {
+  background: #e2f5e9;
+  color: #14683d;
+}
+.readiness-list [data-tone='ready'] .readiness-indicator::before {
+  content: '✓';
+}
+.readiness-list [data-tone='error'] .readiness-indicator {
+  background: #fde7e9;
+  color: #b32a3a;
+}
+.readiness-list [data-tone='warning'] .readiness-indicator {
+  background: #fff1d6;
+  color: #895b0b;
+}
+.readiness-list [data-tone='error'] .readiness-indicator::before,
+.readiness-list [data-tone='warning'] .readiness-indicator::before {
+  content: '!';
+}
+.readiness-list [data-tone='neutral'] .readiness-indicator::before {
+  content: '–';
+}
+:root[data-theme='dark']
+  .readiness-list
+  [data-tone='ready']
+  .readiness-indicator {
+  background: #173f32;
+  color: #8ce0af;
+}
+:root[data-theme='dark']
+  .readiness-list
+  [data-tone='error']
+  .readiness-indicator {
+  background: #4b2632;
+  color: #ffabb2;
+}
+:root[data-theme='dark']
+  .readiness-list
+  [data-tone='warning']
+  .readiness-indicator {
+  background: #463921;
+  color: #f3cf82;
+}
+.attendance-readiness .readiness-note {
+  margin: 10px 0 12px;
+  font-size: 0.75rem;
+}
+.attendance-readiness button {
+  min-height: 44px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line, #39516b);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  cursor: pointer;
+}
+.readiness-check-content button {
+  justify-self: start;
+  margin-top: 6px;
+  padding: 8px 12px;
+  font-size: 0.78rem;
+}
+.readiness-actions {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line, #39516b);
+  background: var(--surface, #fff);
+}
+.attendance-readiness .primary-button {
+  grid-column: 1 / -1;
+  width: 100%;
+  background: #1769e8;
+  border-color: #1769e8;
+  color: #fff;
+  box-shadow: none;
+}
+.attendance-readiness button:focus-visible {
+  outline: 3px solid #78aaff;
+  outline-offset: 2px;
+}
+.attendance-readiness button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.attendance-readiness [hidden] {
+  display: none;
+}
+@media (max-height: 520px) {
+  .readiness-header {
+    padding: 14px 16px 12px;
+  }
+  .readiness-body {
+    padding: 0 16px;
+  }
+  .readiness-actions {
+    padding: 12px 16px;
+  }
+}
 
 /* Scoped attendance correction editor and review. */
 #attendanceCorrectionModal [hidden] { display:none !important; }

@@ -55,6 +55,28 @@ test('morning and afternoon have separate IDs, schedules and roster metadata; mo
   assert.equal(Policy.prepare({ ...options(), enabled: false }).afternoon, null);
 });
 
+test('editing an existing afternoon session preserves its own captured participants and revision', async () => {
+  const { EventSessionPolicy: Policy } = await load();
+  const initial = Policy.prepare({
+    ...options(),
+    groups: { 'BS Info Tech': ['2A'] },
+    students: [{ uid: 'original', section: '2A', course: 'BS Info Tech', active: true }],
+  });
+  const afternoon = { ...initial.afternoon, rosterId: 'group_afternoon', rosterVersion: 4 };
+  const changed = Policy.prepare({
+    ...options(),
+    groups: { 'BS Info Tech': ['2A'] },
+    afternoon,
+    students: [{ uid: 'new', section: '2A', course: 'BS Info Tech', active: true }],
+    times: ['13:00', '14:30', '16:30', '17:30'],
+  });
+  assert.equal(changed.afternoon.attendanceRoster, afternoon.attendanceRoster);
+  assert.equal(changed.afternoon.rosterCourses, afternoon.rosterCourses);
+  assert.equal(changed.afternoon.rosterCapturedAt, afternoon.rosterCapturedAt);
+  assert.equal(changed.afternoon.rosterVersion, 4);
+  assert.equal(changed.afternoon.timeOut, '16:30');
+});
+
 test('legacy edits preserve the original single-session identity; enabling afternoon preserves the morning record ID', async () => {
   const { EventSessionPolicy: Policy } = await load();
   const original = record();
