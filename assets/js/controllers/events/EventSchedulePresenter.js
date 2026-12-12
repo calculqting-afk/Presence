@@ -5,8 +5,14 @@ import { duringTime } from '../../core/attendance/DuringAttendancePolicy.js';
 
 // Shared presentation only: this class does not decide attendance eligibility.
 export class EventSchedulePresenter {
-  constructor({ formatTime, escapeHtml, addMinutes, now = () => Date.now() }) {
-    Object.assign(this, { formatTime, escapeHtml, addMinutes, now });
+  constructor({
+    formatTime,
+    escapeHtml,
+    addMinutes,
+    now = () => Date.now(),
+    inlineParticipants = false,
+  }) {
+    Object.assign(this, { formatTime, escapeHtml, addMinutes, now, inlineParticipants });
   }
   render(event, events = []) {
     const time = (value) => this.escapeHtml(value ? this.formatTime(value) : 'Not set');
@@ -36,10 +42,12 @@ export class EventSchedulePresenter {
       })
       .join(
         ''
-      )}<p class="event-schedule-location"><span>Location</span>${this.escapeHtml(event.location || 'Not set')}</p><div class="event-participants"><strong>Attendance participants</strong>${EventAudiencePolicy.participantLines(
-      event
-    )
-      .map((line) => `<p>${this.escapeHtml(line)}</p>`)
-      .join('')}</div>`;
+      )}<p class="event-schedule-location"><span>Location</span>${this.escapeHtml(event.location || 'Not set')}</p>${this.participants(event)}`;
+  }
+  participants(event) {
+    const lines = EventAudiencePolicy.participantLines(event);
+    if (!this.inlineParticipants)
+      return `<div class="event-participants"><strong>Attendance participants</strong>${lines.map((line) => `<p>${this.escapeHtml(line)}</p>`).join('')}</div>`;
+    return `<div class="event-participants event-participants-inline" role="group" aria-label="Attendance participants"><span class="event-participants-label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg>Participants</span><ul class="event-participant-chips" aria-label="Assigned courses and sections">${lines.map((line) => `<li class="event-participant-chip">${this.escapeHtml(line)}</li>`).join('')}</ul></div>`;
   }
 }
