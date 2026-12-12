@@ -38,6 +38,7 @@ import { signInWithEmailAndPassword as signInAfterPasswordReset } from 'https://
 import { EventAudiencePolicy } from '../controllers/events/EventAudiencePolicy.js';
 import { StudentPasswordPolicy } from '../core/accounts/StudentPasswordPolicy.js';
 import { StudentHistoryStatusPolicy } from '../controllers/students/StudentHistoryStatusPolicy.js';
+import { StudentAttendancePresenter } from '../controllers/students/StudentAttendancePresenter.js';
 import { StudentHistoryPresenter } from '../controllers/students/StudentHistoryPresenter.js';
 import { SurveyConfirmationController } from '../controllers/surveys/SurveyConfirmationController.js';
 import { StudentIdentityController } from '../controllers/students/StudentIdentityController.js';
@@ -62,10 +63,8 @@ import {
   eventCheckoutCloseDate,
   isCheckoutAvailable,
   isEventFinished,
-  formatAttendanceTimestamp,
   attendanceDuration,
   getEventStatus,
-  arrivalStatusBadge,
   eventStatusBadge,
   getInitials,
   formatServiceMinutes,
@@ -1326,13 +1325,15 @@ export class StudentDashboard {
                 : status === 'Checked in'
                   ? 'blue'
                   : 'gray';
-          const checkInWindow = event.timeIn
-            ? `${formatEventTime(event.timeIn)} – ${formatEventTime(event.checkInCutoff || event.timeOut)}`
-            : 'Not recorded';
-          const checkOutWindow = event.timeOut
-            ? `${formatEventTime(event.timeOut)} – ${formatEventTime(event.checkOutCutoff || timePlusMinutes(event.timeOut))}`
-            : 'Not recorded';
-          return `<article class="history-event-card attendance-record-card" data-render-key="${escapeHtml(record.id || `${record.studentUid}:${record.eventId}`)}"><div class="history-card-top"><span class="event-type-badge">${escapeHtml(record.eventType || 'School Event')}</span><div class="attendance-record-badges"><span class="badge ${color}">${escapeHtml(status)}</span>${hasVerifiedCheckIn ? arrivalStatusBadge(record.arrivalStatus) : '<span class="badge orange">Absent in</span>'}${record.qrCheckedInBy || record.qrCheckedOutBy ? '<span class="badge blue">Admin QR scan</span>' : ''}${record.recordSource === 'admin-corrected' ? `<span class="badge orange" title="${escapeHtml(`${record.correctedBy || 'Administrator'} · ${formatAttendanceTimestamp(record.correctedAt)} · ${record.correctionReason || ''}`)}">Manual correction</span>` : ''}</div></div><h3>${escapeHtml(record.eventName || 'Attendance event')}</h3><p>${escapeHtml(record.location || 'Location not recorded')}</p><div class="event-detail-boxes">${duringStatusMarkup(event, record, escapeHtml)}<div class="${record.arrivalStatus === 'late' ? 'attendance-time-late' : ''}"><span>${record.arrivalStatus === 'late' ? 'Late IN' : 'Checked in'}</span><strong>${escapeHtml(formatAttendanceTimestamp(checkedInAt))}</strong></div><div><span>Checked out</span><strong>${escapeHtml(formatAttendanceTimestamp(record.checkedOutAt))}</strong></div><div><span>Arrival</span><strong>${escapeHtml(record.status === 'absent' ? 'Absent' : partial ? 'Absent in' : record.arrivalStatus === 'late' ? 'Late' : 'Present')}</strong></div><div><span>Check-in window</span><strong>${escapeHtml(checkInWindow)}</strong></div><div><span>Checkout window</span><strong>${escapeHtml(checkOutWindow)}</strong></div><div><span>Duration</span><strong>${escapeHtml(hasVerifiedCheckIn ? attendanceDuration(checkedInAt, record.checkedOutAt) : 'Not available')}</strong></div></div>${readyToCheckOut ? `<div class="history-card-actions"><button class="primary-button attendance-action-button" type="button" data-check-out-attendance="${escapeHtml(record.id)}">Check out</button></div>` : ''}</article>`;
+          return StudentAttendancePresenter.render(
+            { record, event, status, color, readyToCheckOut },
+            {
+              escapeHtml,
+              formatTime: formatEventTime,
+              addMinutes: timePlusMinutes,
+              formatDuration: attendanceDuration,
+            }
+          );
         })
         .join('')
     );
