@@ -1,4 +1,9 @@
 {
+  "1.9.6": [
+    "Compact participant chips replace the repeated banner; assignment warnings appear only when you are ineligible.",
+    "Event History shows recorded or missing check-in and check-out; During appears only when enabled.",
+    "Existing attendance, location checks, notifications and accounts remain supported."
+  ],
   "1.9.5": [
     "Fixed schedule-only event saves while preserving assigned participants and private rosters.",
     "Cleaner check-in readiness dialog with compact status rows and actions that stay visible.",

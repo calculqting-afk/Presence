@@ -324,6 +324,7 @@ export class StudentDashboard {
       formatTime: formatEventTime,
       escapeHtml,
       addMinutes: timePlusMinutes,
+      inlineParticipants: true,
     });
     dashboard.attendanceList = new StudentAttendanceListController({
       summary: dashboard.summaryService,
@@ -1085,6 +1086,18 @@ export class StudentDashboard {
                           : eventStatusBadge(status);
               const description =
                 event.description || event.notes || `Attendance event for ${event.audience}.`;
+              const eligibilityNotice =
+                !eligible && !event.rosterPending
+                  ? `<p class="event-card-notice event-eligibility-warning">${
+                      !adminAbsent &&
+                      !completed &&
+                      (attendanceRecord?.checkedInAt || attendanceRecord?.attendedAt)
+                        ? 'You aren’t eligible for new check-ins. Your saved check-in can still finish checkout.'
+                        : attended
+                          ? 'You aren’t eligible for new check-ins. Recorded attendance is kept.'
+                          : 'View only · You aren’t eligible to check in for this event.'
+                    }</p>`
+                  : '';
               const actionNotice = event.checkoutOnlyReopened
                 ? '<p class="event-card-notice">Checkout reopened. Only students with an existing check-in can check out; new attendance cannot be recorded.</p>'
                 : !attended && checkoutOpen
@@ -1109,7 +1122,7 @@ export class StudentDashboard {
                 actionButtons = `<button class="outline-button attendance-action-button" type="button" disabled>${AttendanceViews.label(view.upcoming)} not open yet — opens at ${escapeHtml(formatEventTime(view.upcoming.timeIn))}</button>`;
               if (eligible && DuringAttendancePolicy.state(event, attendanceRecord) === 'open')
                 actionButtons += `<button class="primary-button attendance-action-button" type="button" data-during-attendance="${escapeHtml(event.id)}">Confirm during attendance</button>`;
-              return `<article class="event-card" data-event-group="${escapeHtml(event.sessionGroupId || event.id)}"><div class="event-accent"></div><div class="event-body"><div class="event-card-kicker"><span class="event-type-badge">${escapeHtml(event.type || 'School Event')}</span><span class="event-date">${escapeHtml(formatEventDate(event.date))}</span></div><h3>${escapeHtml(AttendanceViews.title(event))}</h3><div class="event-description"><strong>Description</strong>${escapeHtml(description)}</div>${dashboard.schedulePresenter.render(event, dashboard.events)}<p class="event-card-notice">Participants: ${escapeHtml(EventAudiencePolicy.label(event))}</p>${actionNotice}${duringStatusMarkup(event, attendanceRecord, escapeHtml)}${eligible && event.hasSurvey && !event.surveyArchived ? `<div class="survey-student-tools"><button class="outline-button" type="button" data-survey-event="${escapeHtml(event.id)}">Open / resume survey</button></div>` : ''}<div class="event-card-actions">${!eligible && !attended ? '<span class="badge blue">View only</span>' : attendanceBadge}<div class="event-card-attendance-actions">${actionButtons}</div></div></div></article>`;
+              return `<article class="event-card" data-event-group="${escapeHtml(event.sessionGroupId || event.id)}"><div class="event-accent"></div><div class="event-body"><div class="event-card-kicker"><span class="event-type-badge">${escapeHtml(event.type || 'School Event')}</span><span class="event-date">${escapeHtml(formatEventDate(event.date))}</span></div><h3>${escapeHtml(AttendanceViews.title(event))}</h3><div class="event-description"><strong>Description</strong>${escapeHtml(description)}</div>${dashboard.schedulePresenter.render(event, dashboard.events)}${eligibilityNotice}${actionNotice}${duringStatusMarkup(event, attendanceRecord, escapeHtml)}${eligible && event.hasSurvey && !event.surveyArchived ? `<div class="survey-student-tools"><button class="outline-button" type="button" data-survey-event="${escapeHtml(event.id)}">Open / resume survey</button></div>` : ''}<div class="event-card-actions">${!eligible && !attended ? '<span class="badge blue">View only</span>' : attendanceBadge}<div class="event-card-attendance-actions">${actionButtons}</div></div></div></article>`;
             })
             .join('')
         );

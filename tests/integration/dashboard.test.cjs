@@ -900,6 +900,8 @@ test('student timeline shows Absent corrections as absent while other attendance
 });
 
 test('all students see events, only selected sections can act, and removed check-ins can finish checkout', async () => {
+  const { EventSchedulePresenter } =
+    await import('../../assets/js/controllers/events/EventSchedulePresenter.js');
   const names = fs
     .readFileSync(path.join(root, 'assets/js/dashboard.js'), 'utf8')
     .match(/export\s*\{([^}]+)\}/)[1]
@@ -941,7 +943,12 @@ test('all students see events, only selected sections can act, and removed check
       policy: { evaluateCheckIn: () => ({ available: true, arrivalStatus: 'present' }) },
     },
     attendanceController: { syncLoadingButtons() {} },
-    schedulePresenter: { render: () => '' },
+    schedulePresenter: new EventSchedulePresenter({
+      formatTime: String,
+      escapeHtml: String,
+      addMinutes: () => '',
+      inlineParticipants: true,
+    }),
     updateMarkup: (node, html) => {
       node.innerHTML = html;
     },
@@ -950,7 +957,10 @@ test('all students see events, only selected sections can act, and removed check
   StudentDashboard.prototype.renderEvents.call(state);
   let html = browser.document.querySelector('#studentEventGrid').innerHTML;
   assert.ok(html.includes('Multi-section assembly'));
+  assert.equal((html.match(/class="event-participant-chip"/g) || []).length, 1);
   assert.ok(html.includes('View only'));
+  assert.match(html, /class="event-card-notice event-eligibility-warning"/);
+  assert.doesNotMatch(html, /Participants:/);
   assert.ok(!html.includes('data-attend-event='));
   assert.ok(!html.includes('data-check-out-event='));
   user.uid = 'b';
@@ -958,6 +968,12 @@ test('all students see events, only selected sections can act, and removed check
   StudentDashboard.prototype.renderEvents.call(state);
   html = browser.document.querySelector('#studentEventGrid').innerHTML;
   assert.ok(html.includes('data-attend-event='));
+  assert.doesNotMatch(html, /event-eligibility-warning|Participants:/);
+  event.rosterPending = true;
+  StudentDashboard.prototype.renderEvents.call(state);
+  html = browser.document.querySelector('#studentEventGrid').innerHTML;
+  assert.doesNotMatch(html, /event-eligibility-warning|data-attend-event=|data-check-out-event=/);
+  delete event.rosterPending;
   event.audienceSections = ['2A'];
   event.attendanceRoster = { a: '2A' };
   state.attendance = [{ eventId: 'event', checkedInAt: true }];
@@ -965,6 +981,8 @@ test('all students see events, only selected sections can act, and removed check
   html = browser.document.querySelector('#studentEventGrid').innerHTML;
   assert.ok(html.includes('data-check-out-event='));
   assert.ok(!html.includes('data-attend-event='));
+  assert.match(html, /event-eligibility-warning/);
+  assert.match(html, /saved check-in can still finish checkout/i);
   user.uid = 'a';
   state.studentProfile.section = '2A';
   event.checkoutOnlyReopened = true;

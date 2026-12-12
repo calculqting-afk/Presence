@@ -1,0 +1,43 @@
+/* Student event-card presentation only; assignment and admin forms are unchanged. */
+[data-dashboard='student'] .event-participants-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  min-width: 0;
+}
+[data-dashboard='student'] .event-participants-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+[data-dashboard='student'] .event-participants-label svg {
+  flex-shrink: 0;
+}
+[data-dashboard='student'] .event-participant-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+[data-dashboard='student'] .event-participant-chip {
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-soft, var(--sky));
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
