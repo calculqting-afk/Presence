@@ -1,4 +1,9 @@
 {
+  "1.9.7": [
+    "My Attendances uses compact recorded IN/OUT rows with arrival shown once and the schedule always visible.",
+    "During appears only when enabled; older incomplete records no longer show an ongoing duration after closure.",
+    "Existing checkout, filters, notifications, location checks and account access remain supported."
+  ],
   "1.9.6": [
     "Compact participant chips replace the repeated banner; assignment warnings appear only when you are ineligible.",
     "Event History shows recorded or missing check-in and check-out; During appears only when enabled.",

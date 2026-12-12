@@ -9953,6 +9953,115 @@ test('student attendance subscription hides pending new check-ins and updates ca
   );
 });
 
+test('compact My Attendances keeps filtering, summary refresh and exact checkout identity without extra requests', async () => {
+  const now = new Date('2026-11-18T16:00:00+08:00');
+  class AttendanceDate extends Date {
+    static now() {
+      return +now;
+    }
+  }
+  let requests = 0,
+    summaries = 0,
+    synced = 0,
+    selected;
+  const shared = birthdayOnboardingShared({
+    currentUser: { uid: 'student' },
+    escapeHtml: String,
+    formatEventTime: String,
+    timePlusMinutes: () => '15:39',
+    attendanceDuration: () => '104 min',
+    isCheckoutAvailable: () => true,
+    getDocFromServer: async () => {
+      requests++;
+      throw Error('Unexpected attendance read');
+    },
+  });
+  const { StudentDashboard } = await isolatedModule(
+    'assets/js/student/StudentDashboard.js',
+    shared,
+    { ...fakeBrowser(), Date: AttendanceDate }
+  );
+  const event = {
+    id: 'event',
+    date: '2026-11-18',
+    timeIn: '13:00',
+    checkInCutoff: '14:30',
+    timeOut: '15:24',
+    checkOutCutoff: '17:30',
+    sessionPeriod: 'afternoon',
+    name: 'Assembly',
+  };
+  const active = {
+    id: 'student_event',
+    studentUid: 'student',
+    eventId: 'event',
+    eventDate: event.date,
+    eventName: 'Assembly',
+    status: 'checked-in',
+    arrivalStatus: 'present',
+    checkedInAt: new Date('2026-11-18T14:00:00+08:00'),
+  };
+  const other = {
+    ...active,
+    id: 'student_other',
+    eventId: 'other',
+    status: 'completed',
+    checkedOutAt: new Date('2026-11-18T15:44:00+08:00'),
+  };
+  const records = [active, other],
+    before = JSON.stringify(records),
+    nodes = new Map();
+  const dashboard = {
+    view: 'attendances',
+    attendance: records,
+    eventsById: new Map([
+      ['event', event],
+      ['other', { ...event, id: 'other' }],
+    ]),
+    document: {
+      querySelector(selector) {
+        if (!nodes.has(selector)) nodes.set(selector, { innerHTML: '', dataset: {} });
+        return nodes.get(selector);
+      },
+    },
+    studentSummary: {
+      render() {
+        summaries++;
+      },
+    },
+    summaryService: { needsReview: () => false },
+    attendanceList: {
+      select(rows) {
+        selected = rows;
+        return [active];
+      },
+    },
+    attendanceController: {
+      syncLoadingButtons() {
+        synced++;
+      },
+    },
+  };
+  StudentDashboard.prototype.renderMyAttendances.call(dashboard);
+  const html = nodes.get('#studentAttendanceList').innerHTML;
+  assert.match(html, /compact-attendance-card/);
+  assert.match(html, /data-check-out-attendance="student_event"/);
+  assert.doesNotMatch(
+    html,
+    /data-render-key="student_other"|data-attendance-step="during"|<details|<summary/
+  );
+  assert.equal(selected.length, 2);
+  assert.equal(JSON.stringify(records), before);
+  assert.equal(summaries, 1);
+  assert.equal(synced, 1);
+  assert.equal(requests, 0);
+  dashboard.attendanceList.select = () => [];
+  StudentDashboard.prototype.renderMyAttendances.call(dashboard);
+  assert.doesNotMatch(nodes.get('#studentAttendanceList').innerHTML, /compact-attendance-card/);
+  assert.equal(summaries, 2);
+  assert.equal(requests, 0);
+});
+
 test('student history renders only loaded own records and preserves summary totals without extra requests', async () => {
   let requests = 0;
   const shared = birthdayOnboardingShared({
