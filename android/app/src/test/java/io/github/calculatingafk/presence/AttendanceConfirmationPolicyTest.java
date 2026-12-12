@@ -31,4 +31,15 @@ public class AttendanceConfirmationPolicyTest {
         Map<String,String> value=receipt(); value.put("body", "x".repeat(1025));
         try { AttendanceConfirmationPolicy.validate(value,1000); fail("Accepted oversized content"); } catch (IllegalArgumentException expected) {}
     }
+    @Test public void checkoutAndDuringHaveIndependentCanonicalTapKeys() {
+        for (String kind : new String[] {"checkout-confirmed", "during-confirmed"}) {
+            Map<String,String> value=receipt(); value.put("kind",kind);
+            String suffix = kind.equals("checkout-confirmed") ? "out" : "during_checkpoint";
+            if (kind.equals("during-confirmed")) value.put("checkpointId","checkpoint");
+            value.put("key","student_event_"+suffix);
+            assertEquals(value.get("key"), AttendanceConfirmationPolicy.validate(value,1000).get("google.message_id"));
+            value.put("key","student_event_in");
+            try { AttendanceConfirmationPolicy.validate(value,1000); fail("Accepted another action's key"); } catch (IllegalArgumentException expected) {}
+        }
+    }
 }

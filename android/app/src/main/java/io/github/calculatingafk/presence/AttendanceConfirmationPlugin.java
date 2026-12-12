@@ -20,7 +20,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Displays only a check-in receipt already validated by the active JS session. */
+/** Displays only an attendance receipt already validated by the active JS session. */
 @CapacitorPlugin(name = "AttendanceConfirmation")
 public class AttendanceConfirmationPlugin extends Plugin {
     private static final String CHANNEL = "attendance-updates";
@@ -34,7 +34,7 @@ public class AttendanceConfirmationPlugin extends Plugin {
     @PluginMethod public void show(PluginCall call) {
         try {
             Map<String, String> input = new HashMap<>();
-            for (String field : new String[] {"presenceAttendance", "kind", "recipientUid", "eventId", "key", "expiresAt", "title", "body"}) {
+            for (String field : new String[] {"presenceAttendance", "kind", "recipientUid", "eventId", "key", "expiresAt", "title", "body", "checkpointId"}) {
                 input.put(field, call.getString(field, ""));
             }
             Map<String, String> receipt = AttendanceConfirmationPolicy.validate(input, System.currentTimeMillis());

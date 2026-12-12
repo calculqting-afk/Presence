@@ -10,7 +10,7 @@ export class AttendanceReceiptService {
   }
 
   async run(id, ownerUid) {
-    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,260}$/.test(id)) return false;
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,396}$/.test(id)) return false;
     const db = this.db,
       path = 'attendancePushOutbox/' + id,
       now = this.now();
@@ -22,11 +22,15 @@ export class AttendanceReceiptService {
       if (!current || (ownerUid && current.studentUid !== ownerUid) || current.dueAt > now)
         return [];
       const createdAt = milliseconds(current.requestedAt);
+      const action = current.action || 'in';
+      const suffix = action === 'during' ? 'during_' + current.checkpointId : action;
       if (
         !safeId(current.studentUid) ||
         !safeId(current.eventId) ||
         current.attendanceId !== `${current.studentUid}_${current.eventId}` ||
-        id !== current.attendanceId + '_in' ||
+        !['in', 'out', 'during'].includes(action) ||
+        (action === 'during' && !safeId(current.checkpointId)) ||
+        id !== current.attendanceId + '_' + suffix ||
         !['student_button', 'admin_qr_scan'].includes(current.method) ||
         !Number.isFinite(createdAt) ||
         // Firestore and the Worker have independent server clocks. A small
@@ -61,15 +65,30 @@ export class AttendanceReceiptService {
       const student = records.get(`students/${job.studentUid}`),
         session = records.get(`accountSessions/${job.studentUid}`),
         record = records.get(`attendance/${job.attendanceId}`);
+      const action = job.action || 'in';
+      const recordedAt =
+        action === 'in'
+          ? record?.checkedInAt
+          : action === 'out'
+            ? record?.checkedOutAt
+            : record?.duringAttendance?.confirmedAt;
+      const validAction =
+        action === 'out'
+          ? ['completed', 'checkout-only'].includes(record?.status) &&
+            (record.status === 'checkout-only'
+              ? record.arrivalStatus === 'absent'
+              : ['present', 'late'].includes(record.arrivalStatus))
+          : ['checked-in', 'completed'].includes(record?.status) &&
+            ['present', 'late'].includes(record?.arrivalStatus) &&
+            (action !== 'during' || record?.duringAttendance?.checkpointId === job.checkpointId);
       const valid =
         student?.active === true &&
         !student.passwordResetRequired &&
         !student.mustChangePassword &&
         record?.studentUid === job.studentUid &&
         record.eventId === job.eventId &&
-        ['checked-in', 'completed'].includes(record.status) &&
-        ['present', 'late'].includes(record.arrivalStatus) &&
-        milliseconds(record.checkedInAt) === milliseconds(job.requestedAt);
+        validAction &&
+        milliseconds(recordedAt) === milliseconds(job.requestedAt);
       if (!valid) {
         done = true;
         lastOutcome = 'record-unavailable';
@@ -91,10 +110,21 @@ export class AttendanceReceiptService {
           timeZone: 'Asia/Manila',
           hour: 'numeric',
           minute: '2-digit',
-        }).format(record.checkedInAt);
+        }).format(recordedAt);
+        const eventName = String(record.eventName || 'the event').slice(0, 160);
         const notification = {
-          title: 'Attendance confirmed',
-          body: `Your check-in for ${String(record.eventName || 'the event').slice(0, 160)} was recorded at ${recordedTime} (Philippine time). Status: ${record.arrivalStatus === 'late' ? 'Late' : 'Present'}.`,
+          title:
+            action === 'in'
+              ? 'Attendance confirmed'
+              : action === 'out'
+                ? 'Check-out confirmed'
+                : 'During attendance confirmed',
+          body:
+            action === 'in'
+              ? `Your check-in for ${eventName} was recorded at ${recordedTime} (Philippine time). Status: ${record.arrivalStatus === 'late' ? 'Late' : 'Present'}.`
+              : action === 'out'
+                ? `Your check-out for ${eventName} was recorded at ${recordedTime} (Philippine time). ${record.status === 'checkout-only' ? 'Partial attendance: no check-in recorded.' : 'Check-in and check-out are recorded.'}`
+                : `Your During attendance (${String(record.duringAttendance.label || 'Presence checkpoint').slice(0, 80)}) for ${eventName} was recorded at ${recordedTime} (Philippine time).`,
         };
         const results = await Promise.allSettled(
           devices.map(async (device) => {
@@ -114,7 +144,13 @@ export class AttendanceReceiptService {
                 presenceAttendance: 'true',
                 recipientUid: job.studentUid,
                 eventId: job.eventId,
-                kind: 'checkin-confirmed',
+                kind:
+                  action === 'in'
+                    ? 'checkin-confirmed'
+                    : action === 'out'
+                      ? 'checkout-confirmed'
+                      : 'during-confirmed',
+                ...(action === 'during' ? { checkpointId: job.checkpointId } : {}),
                 key: id,
                 method: job.method,
                 expiresAt: String(expiresAt),

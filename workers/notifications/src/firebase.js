@@ -89,6 +89,7 @@ export class PushGateway extends FirebaseGateway {
           'checkedInAt',
           'attendedAt',
           'checkedOutAt',
+          'duringAttendance',
           'status',
           'arrivalStatus',
           'eventName',
@@ -124,7 +125,11 @@ export class PushGateway extends FirebaseGateway {
             android: {
               priority: 'HIGH',
               ttl: `${Math.max(0, Math.floor((expiresAt - Date.now()) / 1000))}s`,
-              ...(data.kind === 'checkin-confirmed' ? {} : { collapse_key: 'presence-attendance' }),
+              ...(['checkin-confirmed', 'checkout-confirmed', 'during-confirmed'].includes(
+                data.kind
+              )
+                ? {}
+                : { collapse_key: 'presence-attendance' }),
               notification: {
                 channel_id: 'attendance-updates',
                 icon: 'ic_stat_attendance',

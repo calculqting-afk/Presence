@@ -100,6 +100,20 @@ async function fixture() {
   };
 }
 
+test('QR check-out saves an independent notification job once with its action timestamp', async () => {
+  const f = await fixture();
+  const token = (await f.issue()).token;
+  await f.confirm((await f.preview(token)).confirmation);
+  f.advance(3600000);
+  const preview = await f.preview((await f.issue()).token, 'out');
+  await f.confirm(preview.confirmation, 'out');
+  const job = f.store.get('attendancePushOutbox/student_morning_out');
+  assert.ok(job);
+  assert.equal(job.action, 'out');
+  assert.equal(job.method, 'admin_qr_scan');
+  assert.equal(+job.requestedAt, +f.store.get('attendance/student_morning').checkedOutAt);
+});
+
 test('QR check-in queues exactly one private receipt and checkout or During never replaces it', async () => {
   const f = await fixture(),
     qr = await f.issue(),
@@ -156,6 +170,10 @@ test('admin QR During confirmation requires checked-in student and preserves ori
   assert.equal(saved.checkedOutAt, undefined);
   assert.equal(saved.status, 'checked-in');
   assert.equal(saved.duringAttendance.method, 'admin-qr');
+  const duringJob = f.store.get('attendancePushOutbox/student_morning_during_checkpoint');
+  assert.equal(duringJob.action, 'during');
+  assert.equal(duringJob.checkpointId, 'checkpoint');
+  assert.equal(+duringJob.requestedAt, +saved.duringAttendance.confirmedAt);
   assert.equal((await f.preview(qr.token, 'during')).existing, true);
   f.store.get('attendance/student_morning').checkedOutAt = new Date(now);
   await assert.rejects(f.preview(qr.token, 'during'), /saved check-in/);

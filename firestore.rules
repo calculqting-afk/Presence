@@ -733,24 +733,31 @@ service cloud.firestore {
 
     // An event and its push outbox request are saved in one client batch. Only
     // the backend reads jobs, device tokens, delivery cursors and schedules.
-    // Created atomically with a new student check-in. No recipient, status or
+    // Created atomically with a new student check-in or checkout. No recipient, status or
     // message supplied here can manufacture attendance or bypass its validation.
     match /attendancePushOutbox/{jobId} {
       allow create, update: if signedIn()
-        && request.resource.data.keys().hasOnly(["attendanceId", "studentUid", "eventId", "method", "requestedAt", "dueAt"])
+        && request.resource.data.keys().hasOnly(["attendanceId", "studentUid", "eventId", "method", "requestedAt", "dueAt", "action"])
         && request.resource.data.studentUid == request.auth.uid
         && request.resource.data.eventId is string
         && request.resource.data.eventId.matches('^[A-Za-z0-9_-]{1,128}$')
         && request.resource.data.attendanceId == request.auth.uid + "_" + request.resource.data.eventId
-        && jobId == request.resource.data.attendanceId + "_in"
         && request.resource.data.method == "student_button"
         && request.resource.data.requestedAt == request.time
         && request.resource.data.dueAt == 0
-        && !exists(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId))
         && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.studentUid == request.auth.uid
         && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.eventId == request.resource.data.eventId
-        && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.checkedInAt == request.time
-        && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.status == "checked-in";
+        && ((request.resource.data.get('action', 'in') == 'in'
+          && jobId == request.resource.data.attendanceId + "_in"
+          && !exists(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId))
+          && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.checkedInAt == request.time
+          && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.status == "checked-in")
+          || (request.resource.data.get('action', 'in') == 'out'
+          && jobId == request.resource.data.attendanceId + "_out"
+          && (!exists(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId))
+            || get(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.get('checkedOutAt', null) == null)
+          && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.checkedOutAt == request.time
+          && getAfter(/databases/$(database)/documents/attendance/$(request.resource.data.attendanceId)).data.status in ['completed', 'checkout-only']));
       allow read, delete: if false;
     }
     match /eventPushOutbox/{eventId} {
