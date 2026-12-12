@@ -34,14 +34,14 @@ export class StudentAttendanceController {
       doc,
       writeBatch,
       serverTimestamp,
-      wake: (eventId) => {
+      wake: (eventId, action = 'in') => {
         this.pushApi ||= new PasswordResetApi({
           url: 'https://presence-notifications.mikhailovna2007.workers.dev',
         });
         return this.pushApi.call(
           '/v1/attendance/receipt',
           currentUser,
-          { eventId },
+          { eventId, ...(action === 'out' ? { action } : {}) },
           { forceRefresh: false }
         );
       },
@@ -63,7 +63,15 @@ export class StudentAttendanceController {
         }
         return payload.status === 'checked-in' && !options?.merge
           ? this.checkInWriter.write(reference, payload)
-          : setDoc(reference, payload, options);
+          : ['completed', 'checkout-only'].includes(payload.status)
+            ? this.checkInWriter.writeCheckout(
+                reference,
+                payload,
+                options,
+                currentUser.uid,
+                reference.id.slice(currentUser.uid.length + 1)
+              )
+            : setDoc(reference, payload, options);
       },
       onWaiting: () =>
         showDashboardToast(

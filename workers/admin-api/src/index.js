@@ -274,11 +274,21 @@ export function handler({
       }
       if (duringRoute) {
         const service = new DuringAttendanceService(db);
-        return response(
-          url.pathname.startsWith('/v1/admin/')
-            ? await service.configure(claims, body)
-            : await service.confirm(claims, body)
-        );
+        const result = url.pathname.startsWith('/v1/admin/')
+          ? await service.configure(claims, body)
+          : await service.confirm(claims, body);
+        if (url.pathname.startsWith('/v1/student/') && result.saved && env.NOTIFICATIONS) {
+          context?.waitUntil(
+            Promise.resolve()
+              .then(() =>
+                env.NOTIFICATIONS.runReceipt(
+                  `${claims.sub}_${body.eventId}_during_${body.checkpointId}`
+                )
+              )
+              .catch(() => {})
+          );
+        }
+        return response(result);
       }
       if (qrRoute) {
         const qr = new AttendanceQrService(db, env.ID_PREVIEW_SECRET);
@@ -287,12 +297,12 @@ export function handler({
           : await qr.scan(claims, body, url.pathname.endsWith('/confirm'));
         if (
           url.pathname.endsWith('/confirm') &&
-          body.action === 'in' &&
+          result.receiptId &&
           !result.existing &&
           env.NOTIFICATIONS
         ) {
           const delivery = Promise.resolve()
-            .then(() => env.NOTIFICATIONS.runReceipt(`${result.student.uid}_${body.eventId}_in`))
+            .then(() => env.NOTIFICATIONS.runReceipt(result.receiptId))
             .catch(() => {});
           context?.waitUntil(delivery);
         }

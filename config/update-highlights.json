@@ -1,4 +1,9 @@
 {
+  "1.9.4": [
+    "Check-out and During attendance now show in-app and Android confirmations after saving.",
+    "Student-button and admin QR confirmations use separate action IDs to prevent duplicates.",
+    "Existing check-in, location checks, accounts and attendance records remain supported."
+  ],
   "1.9.3": [
     "Successful check-ins show both the in-app confirmation and an Android notification.",
     "Tap the notification to open the event; banner and sound respect your phone settings.",

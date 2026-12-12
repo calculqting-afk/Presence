@@ -28,10 +28,11 @@ export class PushService {
     return profile;
   }
   async receipt(claims, body) {
-    if (!safeId(claims.sub) || !safeId(body.eventId))
+    const action = body.action || 'in';
+    if (!safeId(claims.sub) || !safeId(body.eventId) || !['in', 'out'].includes(action))
       throw new SafeError(400, 'Invalid attendance reference.');
     await new AttendanceReceiptService(this.db, this.now).run(
-      `${claims.sub}_${body.eventId}_in`,
+      `${claims.sub}_${body.eventId}_${action}`,
       claims.sub
     );
     return { accepted: true };

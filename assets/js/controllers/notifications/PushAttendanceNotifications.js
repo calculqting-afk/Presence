@@ -179,7 +179,9 @@ export class PushAttendanceNotifications {
       notification.body || 'Open Events to view the latest schedule.'
     );
     if (
-      notification.data.kind === 'checkin-confirmed' &&
+      ['checkin-confirmed', 'checkout-confirmed', 'during-confirmed'].includes(
+        notification.data.kind
+      ) &&
       this.native?.isNative &&
       this.native.attendanceConfirmation?.show
     ) {
@@ -190,7 +192,7 @@ export class PushAttendanceNotifications {
           return this.native.attendanceConfirmation.show({
             ...notification.data,
             title: notification.title || 'Attendance confirmed',
-            body: notification.body || 'Your check-in was recorded.',
+            body: notification.body || 'Your attendance action was recorded.',
           });
         })
         .catch(() => {}); // A blocked Android alert must not affect saved attendance.

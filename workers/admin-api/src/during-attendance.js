@@ -198,6 +198,24 @@ export class DuringAttendanceService {
       confirmedAt = new Date(now);
       return [
         this.db.write(
+          'attendancePushOutbox/' +
+            claims.sub +
+            '_' +
+            body.eventId +
+            '_during_' +
+            body.checkpointId,
+          {
+            attendanceId: claims.sub + '_' + body.eventId,
+            studentUid: claims.sub,
+            eventId: body.eventId,
+            action: 'during',
+            checkpointId: body.checkpointId,
+            method: 'student_button',
+            requestedAt: confirmedAt,
+            dueAt: 0,
+          }
+        ),
+        this.db.write(
           path,
           {
             duringAttendance: {

@@ -119,3 +119,22 @@ test('Android uses the same displayed title and body even if data contains confl
   assert.equal(f.notices[0].title, f.message.title);
   assert.equal(f.notices[0].body, f.message.body);
 });
+
+test('check-in, check-out and During each show one toast and Android notification, with repeated deliveries suppressed', async () => {
+  const f = await fixture();
+  for (const [kind, suffix, extra] of [
+    ['checkin-confirmed', 'in', {}],
+    ['checkout-confirmed', 'out', {}],
+    ['during-confirmed', 'during_checkpoint', { checkpointId: 'checkpoint' }],
+  ]) {
+    const message = {
+      ...f.message,
+      data: { ...f.message.data, kind, key: 'student_event_' + suffix, ...extra },
+    };
+    f.controller.received(message);
+    f.controller.received(message);
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.toasts.length, 3);
+  assert.equal(f.notices.length, 3);
+});

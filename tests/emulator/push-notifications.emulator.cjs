@@ -142,6 +142,68 @@ const outbox = (id, extra = {}) => ({
   // check-in must not be blocked by its old completed notification job.
   await commit([{ delete: `projects/${project}/databases/(default)/documents/attendance/${id}` }]);
   await commit([attendance(), receipt()], uid);
+  // Checkout receipt requires a new checkout in the same atomic save. It
+  // cannot be manufactured from an existing check-in or replayed afterward.
+  const checkoutReceipt = (extra = {}) => ({
+    ...receipt({ action: 'out', ...extra }),
+    update: {
+      ...receipt({ action: 'out', ...extra }).update,
+      name: `projects/${project}/databases/(default)/documents/attendancePushOutbox/${id}_out`,
+    },
+  });
+  await commit([checkoutReceipt()], uid, false);
+  await commit([
+    write('events/' + eventId, {
+      ...event,
+      date: new Date(now + 8 * 3600000).toISOString().slice(0, 10),
+      closeAt: new Date(now - 1000),
+      checkOutClosesAt: new Date(now + 3600000),
+    }),
+  ]);
+  // The saved attendance remains authoritative for the historical event date.
+  await commit([
+    {
+      ...write('attendance/' + id, {
+        eventDate: new Date(now + 8 * 3600000).toISOString().slice(0, 10),
+      }),
+      updateMask: { fieldPaths: ['eventDate'] },
+    },
+  ]);
+  const checkout = () => ({
+    ...write('attendance/' + id, { status: 'completed' }),
+    updateMask: { fieldPaths: ['status'] },
+    updateTransforms: [{ fieldPath: 'checkedOutAt', setToServerValue: 'REQUEST_TIME' }],
+  });
+  await commit([checkout(), checkoutReceipt({ method: 'admin_qr_scan' })], uid, false);
+  await commit([checkout(), checkoutReceipt()], uid);
+  await commit([checkoutReceipt()], uid, false);
+  await commit([checkout(), checkoutReceipt()], uid, false);
+  await commit([checkoutReceipt()], 'push-student', false);
+  await commit([receipt({ action: 'during', checkpointId: 'forged' })], uid, false);
+  const partialEventId = eventId + '-partial',
+    partialId = uid + '_' + partialEventId;
+  const currentDate = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
+  await commit([
+    write('events/' + partialEventId, {
+      ...event,
+      date: currentDate,
+      closeAt: new Date(now - 1000),
+      checkOutClosesAt: new Date(now + 3600000),
+    }),
+  ]);
+  const partial = attendance();
+  partial.update.name = `projects/${project}/databases/(default)/documents/attendance/${partialId}`;
+  Object.assign(partial.update.fields, {
+    eventId: field(partialEventId),
+    eventDate: field(currentDate),
+    status: field('checkout-only'),
+    arrivalStatus: field('absent'),
+  });
+  partial.updateTransforms = [{ fieldPath: 'checkedOutAt', setToServerValue: 'REQUEST_TIME' }];
+  const partialJob = checkoutReceipt({ attendanceId: partialId, eventId: partialEventId });
+  partialJob.update.name = `projects/${project}/databases/(default)/documents/attendancePushOutbox/${partialId}_out`;
+  await commit([partial, partialJob], uid);
+  await commit([partialJob], uid, false);
   for (const collection of [
     'pushDevices',
     'pushJobs',

@@ -117,6 +117,108 @@ test('receipt delivery targets only the saved student, uses saved time and does 
   assert.equal(f.sent.length, 1);
 });
 
+test('check-out and During receipts validate saved action timestamps, keep keys separate and never resend', async () => {
+  const f = await fixture();
+  const record = f.store.get('attendance/student_event');
+  const timestamp = f.store.get('attendancePushOutbox/student_event_in').requestedAt;
+  record.status = 'completed';
+  record.checkedOutAt = timestamp;
+  record.duringAttendance = {
+    checkpointId: 'checkpoint',
+    confirmedAt: timestamp,
+    label: 'Mid-event',
+  };
+  for (const [action, suffix, kind] of [
+    ['out', 'out', 'checkout-confirmed'],
+    ['during', 'during_checkpoint', 'during-confirmed'],
+  ]) {
+    const id = 'student_event_' + suffix;
+    f.store.set('attendancePushOutbox/' + id, {
+      ...f.store.get('attendancePushOutbox/student_event_in'),
+      action,
+      ...(action === 'during' ? { checkpointId: 'checkpoint' } : {}),
+    });
+    await Promise.all([f.service.run(id), f.service.run(id)]);
+    await f.service.run(id);
+    assert.equal(f.sent.filter((args) => args[2].key === id).length, 1);
+    assert.equal(f.sent.at(-1)[2].kind, kind);
+    assert.match(f.sent.at(-1)[1].body, action === 'out' ? /check-out/ : /Mid-event/);
+  }
+  await f.service.run('student_event_in');
+  assert.equal(f.sent.length, 3, 'check-in, During and checkout do not suppress each other');
+  assert.equal(
+    f.queries.length,
+    3,
+    'one bounded device lookup per action, no event or roster scan'
+  );
+});
+
+test('missing action timestamps, wrong checkpoints and forged receipt suffixes cannot send success', async () => {
+  for (const action of ['out', 'during']) {
+    for (const mismatch of ['missing', 'timestamp', 'key', 'checkpoint']) {
+      const f = await fixture();
+      const timestamp = f.store.get('attendancePushOutbox/student_event_in').requestedAt;
+      const id = 'student_event_' + (action === 'out' ? 'out' : 'during_checkpoint');
+      f.store.set('attendancePushOutbox/' + id, {
+        ...f.store.get('attendancePushOutbox/student_event_in'),
+        action,
+        ...(action === 'during' ? { checkpointId: 'checkpoint' } : {}),
+      });
+      const record = f.store.get('attendance/student_event');
+      if (mismatch !== 'missing') {
+        record.checkedOutAt = new Date(+timestamp + (mismatch === 'timestamp' ? 1 : 0));
+        record.status = 'completed';
+        record.duringAttendance = {
+          checkpointId: mismatch === 'checkpoint' ? 'other' : 'checkpoint',
+          confirmedAt: record.checkedOutAt,
+        };
+      }
+      if (mismatch === 'checkpoint' && action === 'out') record.status = 'absent';
+      await f.service.run(mismatch === 'key' ? id + '_forged' : id);
+      assert.equal(f.sent.length, 0, action + ':' + mismatch);
+    }
+  }
+});
+
+test('checkout-only receipt clearly reports partial attendance without claiming Present', async () => {
+  const f = await fixture();
+  const job = { ...f.store.get('attendancePushOutbox/student_event_in'), action: 'out' };
+  f.store.set('attendancePushOutbox/student_event_out', job);
+  Object.assign(f.store.get('attendance/student_event'), {
+    checkedOutAt: job.requestedAt,
+    checkedInAt: undefined,
+    status: 'checkout-only',
+    arrivalStatus: 'absent',
+  });
+  await f.service.run('student_event_out');
+  assert.equal(f.sent.length, 1);
+  assert.match(f.sent[0][1].body, /partial/i);
+  assert.doesNotMatch(f.sent[0][1].body, /Status: Present/);
+});
+
+test('checkout writer batches only the patch and private job and wakes the checkout action after acknowledgement', async () => {
+  const { AttendanceCheckInWriter } =
+    await import('../../assets/js/controllers/attendance/AttendanceCheckInWriter.js');
+  const writes = [],
+    wakes = [],
+    stamp = {};
+  const writer = new AttendanceCheckInWriter({
+    db: {},
+    doc: (_, ...parts) => parts.join('/'),
+    serverTimestamp: () => stamp,
+    writeBatch: () => ({ set: (...args) => writes.push(args), commit: async () => {} }),
+    wake: (...args) => wakes.push(args),
+  });
+  const patch = { checkedOutAt: stamp, status: 'completed' };
+  await writer.writeCheckout({ id: 'student_event' }, patch, { merge: true }, 'student', 'event');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(writes[0], [{ id: 'student_event' }, patch, { merge: true }]);
+  assert.equal(writes[1][0], 'attendancePushOutbox/student_event_out');
+  assert.equal(writes[1][1].action, 'out');
+  assert.equal(writes[1][1].studentUid, 'student');
+  assert.deepEqual(wakes, [['event', 'out']]);
+});
+
 test('failed delivery leaves attendance unchanged and retries only unfinished devices', async () => {
   const f = await fixture(),
     before = structuredClone(f.store.get('attendance/student_event'));
@@ -301,6 +403,64 @@ test('push batch reads retain the device-session field needed for valid phone de
     (await gateway.batchGet(['accountSessions/student'])).get('accountSessions/student').sessionId,
     'current-session'
   );
+});
+
+test('notification gateway keeps checkout and During validation fields in the existing batch read', async () => {
+  const { PushGateway } = await import('../../workers/notifications/src/firebase.js');
+  const gateway = new PushGateway(
+    JSON.stringify({
+      project_id: 'presence-a873f',
+      client_email: 'presence-notifications@presence-a873f.iam.gserviceaccount.com',
+    })
+  );
+  gateway.call = async (_url, body) => {
+    for (const field of ['checkedOutAt', 'duringAttendance'])
+      assert.ok(body.mask.fieldPaths.includes(field), 'missing ' + field);
+    assert.equal(body.documents.length, 3, 'no extra event/roster document read');
+    return [];
+  };
+  await gateway.batchGet([
+    'students/student',
+    'accountSessions/student',
+    'attendance/student_event',
+  ]);
+});
+
+test('all confirmation payloads stay separate from reminder collapsing while reminders retain their existing key', async () => {
+  const { PushGateway } = await import('../../workers/notifications/src/firebase.js');
+  const messages = [];
+  const gateway = new PushGateway(
+    JSON.stringify({
+      project_id: 'presence-a873f',
+      client_email: 'presence-notifications@presence-a873f.iam.gserviceaccount.com',
+    }),
+    async (_url, options) => {
+      messages.push(JSON.parse(options.body).message);
+      return new Response('{}', { status: 200 });
+    }
+  );
+  gateway.access = async () => 'local-test-token';
+  for (const kind of [
+    'checkin-confirmed',
+    'checkout-confirmed',
+    'during-confirmed',
+    'checkin-open',
+  ]) {
+    await gateway.send(
+      'local-device',
+      { title: 'Test', body: 'Saved' },
+      { kind },
+      'receipt-' + kind,
+      Date.now() + 60000
+    );
+    const android = messages.at(-1).android;
+    assert.equal(
+      android.collapse_key,
+      kind === 'checkin-open' ? 'presence-attendance' : undefined,
+      kind
+    );
+    assert.equal(android.notification.tag, 'receipt-' + kind);
+  }
 });
 
 test('a small Firestore and Worker clock difference does not discard an acknowledged receipt', async () => {

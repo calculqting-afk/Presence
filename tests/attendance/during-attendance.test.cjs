@@ -85,6 +85,27 @@ async function fixture() {
     advance: (ms) => (now += ms),
   };
 }
+
+test('During confirmation atomically saves one private receipt and retries do not recreate it', async () => {
+  const f = await fixture(),
+    body = await f.enable();
+  const before = f.writes.length;
+  const result = await f.service.confirm(f.student, body);
+  const id = 'student_event_during_' + body.checkpointId;
+  const job = f.store.get('attendancePushOutbox/' + id);
+  assert.ok(job, 'During action needs its own durable receipt');
+  assert.equal(job.action, 'during');
+  assert.equal(job.checkpointId, body.checkpointId);
+  assert.equal(+job.requestedAt, +result.confirmedAt);
+  assert.equal(
+    f.writes.length - before,
+    2,
+    'record patch and private job share the existing transaction'
+  );
+  const count = f.writes.length;
+  assert.equal((await f.service.confirm(f.student, body)).existing, true);
+  assert.equal(f.writes.length, count, 'retry does not create another receipt');
+});
 test('During is off by default; one checkpoint is configured per session without changing attendance', async () => {
   const f = await fixture(),
     before = structuredClone(f.store.get('attendance/student_event'));
