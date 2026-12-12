@@ -1571,3 +1571,68 @@ button, a, summary { touch-action: manipulation; }
 .correction-request-pages { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:18px; }
 .correction-request-pages p { flex:1 1 180px; font-size:.8rem; color:var(--muted); }
 @media(max-width:580px) { .correction-request-id-search > button { width:100%; } }
+
+/* Attendance breakdown is scoped to student Event History. */
+.grouped-history-card .history-attendance-steps {
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.grouped-history-card .history-attendance-step {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+}
+.grouped-history-card .history-attendance-step + .history-attendance-step {
+  border-top: 1px solid var(--line);
+}
+.grouped-history-card .history-step-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-weight: 700;
+}
+.grouped-history-card .history-step-green .history-step-icon {
+  background: var(--green-soft);
+  color: var(--green);
+}
+.grouped-history-card .history-step-orange .history-step-icon {
+  background: var(--orange-soft);
+  color: var(--orange);
+}
+.grouped-history-card .history-step-name,
+.grouped-history-card .history-step-result {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.grouped-history-card .history-step-name strong {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+}
+.grouped-history-card .history-step-name span,
+.grouped-history-card .history-step-result span {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.grouped-history-card .history-step-result {
+  text-align: right;
+  font-size: 0.82rem;
+}
+.grouped-history-card .history-attendance-reason {
+  min-height: 0;
+  margin: 10px 0 14px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.grouped-history-card .badge {
+  white-space: normal;
+}

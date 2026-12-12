@@ -37,6 +37,7 @@ import { PasswordResetApi } from '../controllers/accounts/PasswordResetApi.js';
 import { signInWithEmailAndPassword as signInAfterPasswordReset } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-auth.js';
 import { EventAudiencePolicy } from '../controllers/events/EventAudiencePolicy.js';
 import { StudentPasswordPolicy } from '../core/accounts/StudentPasswordPolicy.js';
+import { StudentHistoryStatusPolicy } from '../controllers/students/StudentHistoryStatusPolicy.js';
 import { StudentHistoryPresenter } from '../controllers/students/StudentHistoryPresenter.js';
 import { SurveyConfirmationController } from '../controllers/surveys/SurveyConfirmationController.js';
 import { StudentIdentityController } from '../controllers/students/StudentIdentityController.js';
@@ -1228,12 +1229,18 @@ export class StudentDashboard {
       ? `${presentDays} unique event day${presentDays === 1 ? '' : 's'}`
       : 'Based on attended events';
     if (dashboard.view !== 'history') return;
+    const historyAttendance = StudentHistoryStatusPolicy.index(
+      dashboard.attendance,
+      currentUser.uid
+    );
     const reviewIds = new Set(result.review.map((record) => record.eventId));
     const absenceIds = new Set(absences.map((event) => event.id));
     const records = closedEvents
       .filter((event) => !dashboard.dismissedIds.has(event.id))
       .map((event) => ({
         event,
+        attendance: historyAttendance.get(event.id),
+        coverageConfirmed: dashboard.attendanceConfirmed,
         status: attendedIds.has(event.id)
           ? reviewIds.has(event.id)
             ? 'Needs review'

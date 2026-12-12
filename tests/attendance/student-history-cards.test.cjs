@@ -125,3 +125,57 @@ test('history empty state and all saved content are safely rendered', async () =
   assert.match(html, /id&quot; onclick=&quot;evil/);
   assert.doesNotMatch(html, /<script>|<img>|<u>|<b>/);
 });
+
+test('rendered history shows saved times and explicit missing actions; During follows each session setting', async () => {
+  const { StudentHistoryPresenter } =
+    await import('../../assets/js/controllers/students/StudentHistoryPresenter.js');
+  const stamp = (clock) => new Date(`2026-10-23T${clock}:00+08:00`);
+  const attendance = {
+    studentUid: 'student',
+    eventId: morning.id,
+    checkedInAt: stamp('07:05'),
+    arrivalStatus: 'late',
+  };
+  const rows = [
+    { event: morning, status: 'Needs review', attendance },
+    { event: afternoon, status: 'Absent', coverageConfirmed: true },
+  ];
+  const html = StudentHistoryPresenter.render(rows, { ...options, now: +stamp('19:00') });
+  assert.match(html, /Missing check-out/);
+  assert.match(html, /7:05/);
+  assert.match(html, /Late arrival/);
+  assert.equal((html.match(/data-history-step="in"/g) || []).length, 2);
+  assert.equal((html.match(/data-history-step="out"/g) || []).length, 2);
+  assert.doesNotMatch(html, /data-history-step="during"|undefined|Invalid Date/);
+  const enabled = {
+    ...morning,
+    openAt: stamp('07:00'),
+    closeAt: stamp('11:00'),
+    duringAttendance: {
+      id: 'checkpoint',
+      enabled: true,
+      opensAt: stamp('08:00'),
+      closesAt: stamp('09:00'),
+    },
+  };
+  const withDuring = StudentHistoryPresenter.render([{ ...rows[0], event: enabled }], {
+    ...options,
+    now: +stamp('19:00'),
+  });
+  assert.match(withDuring, /data-history-step="during"/);
+  assert.match(withDuring, />Missed</);
+  const disabled = StudentHistoryPresenter.render(
+    [
+      {
+        ...rows[0],
+        event: { ...enabled, duringAttendance: { ...enabled.duringAttendance, enabled: false } },
+        attendance: {
+          ...attendance,
+          duringAttendance: { confirmedAt: stamp('08:05'), checkpointId: 'checkpoint' },
+        },
+      },
+    ],
+    { ...options, now: +stamp('19:00') }
+  );
+  assert.doesNotMatch(disabled, /data-history-step="during"/);
+});

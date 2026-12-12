@@ -9934,3 +9934,81 @@ test('student attendance subscription hides pending new check-ins and updates ca
     'A denied creation or server removal leaves no phantom record'
   );
 });
+
+test('student history renders only loaded own records and preserves summary totals without extra requests', async () => {
+  let requests = 0;
+  const shared = birthdayOnboardingShared({
+    escapeHtml: String,
+    currentUser: { uid: 'student-1' },
+    getDocsFromServer: async () => {
+      requests++;
+      throw Error('Unexpected history read');
+    },
+    getDocFromServer: async () => {
+      requests++;
+      throw Error('Unexpected history read');
+    },
+  });
+  const { StudentDashboard } = await isolatedModule(
+    'assets/js/student/StudentDashboard.js',
+    shared,
+    fakeBrowser()
+  );
+  const event = {
+    id: 'old-event',
+    name: 'Old event',
+    date: '2020-01-01',
+    timeIn: '13:00',
+    timeOut: '15:00',
+    checkOutCutoff: '15:15',
+  };
+  const own = {
+    id: 'student-1_old-event',
+    studentUid: 'student-1',
+    eventId: event.id,
+    checkedInAt: new Date('2020-01-01T13:05:00+08:00'),
+  };
+  const foreign = {
+    ...own,
+    id: 'foreign_old-event',
+    studentUid: 'foreign',
+    checkedOutAt: new Date('2020-01-01T15:05:00+08:00'),
+  };
+  const nodes = new Map();
+  const dashboard = {
+    view: 'history',
+    studentProfile: {},
+    events: [event],
+    attendance: [own, foreign],
+    attendanceConfirmed: true,
+    dismissedIds: new Set(),
+    document: {
+      querySelector(selector) {
+        if (!nodes.has(selector))
+          nodes.set(selector, { textContent: '', innerHTML: '', setAttribute() {} });
+        return nodes.get(selector);
+      },
+    },
+    currentEventsForStudent: () => [],
+    summaryService: {
+      summarize: () => ({
+        attendedIds: new Set([event.id]),
+        attendedCount: 1,
+        absences: [],
+        presentDays: 1,
+        review: [own],
+        unverified: [],
+      }),
+      eligibility: () => 'eligible',
+    },
+  };
+  StudentDashboard.prototype.renderAttendanceSummary.call(dashboard);
+  assert.match(nodes.get('#studentEventHistory').innerHTML, /Missing check-out/);
+  assert.doesNotMatch(
+    nodes.get('#studentEventHistory').innerHTML,
+    /data-history-step="during"|Completed/
+  );
+  assert.equal(nodes.get('#eventsAttendedCount').textContent, 1);
+  assert.equal(nodes.get('#absenceCount').textContent, 0);
+  assert.equal(requests, 0);
+});
