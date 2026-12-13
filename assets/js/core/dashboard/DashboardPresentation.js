@@ -8,6 +8,7 @@ const pageCopy = {
     events: ['Announcements & Events', 'Clear descriptions and attendance schedules'],
     'attendance-qr': ['My Attendance QR', 'Show your QR to an attendance administrator'],
     attendances: ['My Attendances', 'Your check-in and check-out records'],
+    more: ['More', 'All your student pages in one place'],
     history: ['Event History', 'Completed events and attendance records'],
     surveys: ['My Surveys', 'Answer and resume your event surveys'],
     fines: ['Fines', 'Your assigned community-service requirements'],

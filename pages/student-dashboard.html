@@ -26,6 +26,8 @@
   <link rel="stylesheet" href="../assets/css/theme-toggle.css?v=20261010-shared-theme">
   <link rel="stylesheet" href="../assets/css/dashboard-theme.css?v=20261024-transparent-toast">
   <link rel="stylesheet" href="../assets/css/student-attendance-refinement.css?v=20261213-compact">
+  <link rel="stylesheet" href="../assets/css/student-navigation.css?v=20261213-more">
+  <link rel="stylesheet" href="../assets/css/student-profile.css?v=20261213-compact">
   <link rel="stylesheet" href="../assets/css/button-loading.css?v=20261010-auth-progress">
   <link rel="stylesheet" href="../assets/css/survey.css?v=20261011-survey-archive">
   <link rel="stylesheet" href="../assets/css/hometown-picker.css?v=20261101">
@@ -82,6 +84,22 @@
           </div>
         </div>
         <aside class="attendance-alert-banner" id="attendanceAlertBanner" role="status" aria-live="polite" hidden><span data-alert-message></span><button class="link-button" type="button" data-go-view="events">Open Events</button></aside>
+        <button class="student-more-back" type="button" data-go-view="more" data-student-more-back hidden>← Back to More</button>
+        <section class="view-section student-more-page" data-section="more" hidden aria-label="More student pages">
+          <div class="student-more-account"><span class="mini-avatar"><img data-student-photo alt="" hidden><span data-student-initials>ST</span></span><div><strong data-student-name>Student account</strong><small data-student-meta>Profile pending</small></div></div>
+          <div class="student-more-group"><h2>Attendance</h2>
+            <button class="student-more-item" type="button" data-go-view="history"><span class="student-more-icon"><svg aria-hidden="true"><use href="#student-icon-history"></use></svg></span><span><strong>Event History</strong><small>Past events and attendance status</small></span><span class="student-more-chevron" aria-hidden="true">›</span></button>
+            <button class="student-more-item" type="button" data-go-view="fines"><span class="student-more-icon"><svg aria-hidden="true"><use href="#student-icon-fines"></use></svg></span><span><strong>Fines</strong><small>Assigned community-service requirements</small></span><span class="student-more-fine-warning" data-student-more-fine-warning hidden aria-label="Pending community service">!</span><span class="student-more-chevron" aria-hidden="true">›</span></button>
+          </div>
+          <div class="student-more-group"><h2>Student services</h2>
+            <button class="student-more-item" type="button" data-go-view="face"><span class="student-more-icon"><svg aria-hidden="true"><use href="#student-icon-face"></use></svg></span><span><strong>Face Registration</strong><small>Manage your registered photo</small></span><span class="student-more-chevron" aria-hidden="true">›</span></button>
+            <button class="student-more-item" type="button" data-go-view="surveys"><span class="student-more-icon"><svg aria-hidden="true"><use href="#student-icon-surveys"></use></svg></span><span><strong>Surveys</strong><small>Event surveys and saved progress</small></span><span class="student-more-chevron" aria-hidden="true">›</span></button>
+          </div>
+          <div class="student-more-group"><h2>Account</h2>
+            <button class="student-more-item" type="button" data-go-view="profile"><span class="student-more-icon"><svg aria-hidden="true"><use href="#student-icon-profile"></use></svg></span><span><strong>Profile</strong><small>Your student information</small></span><span class="student-more-chevron" aria-hidden="true">›</span></button>
+            <button class="student-more-item student-more-logout" type="button" data-logout><span class="student-more-icon"><svg aria-hidden="true"><use href="#student-icon-logout"></use></svg></span><span><strong>Log out</strong></span><span class="student-more-chevron" aria-hidden="true">›</span></button>
+          </div>
+        </section>
         <section class="view-section student-dashboard-overview" data-section="dashboard">
           <div class="welcome-card">
             <div class="welcome-copy"><p class="eyebrow" data-dashboard-greeting>Good morning</p><h2 data-dashboard-greeting-title>Good morning, Student.</h2><p data-dashboard-greeting-message>Start the day prepared and stay on top of attendance.</p></div>
@@ -166,10 +184,10 @@
           </div>
         </section>
 
-        <section class="view-section" data-section="profile" hidden>
-          <nav class="policy-profile-links" aria-label="Privacy and terms"><a href="privacy-policy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms-and-conditions.html" target="_blank" rel="noopener">Terms and Conditions</a></nav>
-          <div class="section-head"><div><p class="eyebrow">Your information</p><h2>Profile</h2><p>Review and update your personal information.</p></div><span class="badge orange" id="profileStatusBadge">Pending registration</span></div>
+        <section class="view-section student-profile-page" data-section="profile" hidden>
+          <div class="student-profile-intro"><h2 class="sr-only">Profile</h2><span class="badge orange" id="profileStatusBadge">Pending registration</span></div>
           <div id="studentProfileContent"><article class="panel"><div class="empty-state profile-empty"><div class="empty-icon">○</div><strong>Profile not registered yet</strong><p>Ask your school administrator to register your student information. Refresh this page after they save it.</p></div></article></div>
+          <nav class="policy-profile-links" aria-label="Privacy and terms"><a href="privacy-policy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms-and-conditions.html" target="_blank" rel="noopener">Terms and Conditions</a></nav>
         </section>
       </div>
     </main>
@@ -233,6 +251,26 @@
     </section>
   </div>
   <div class="toast" id="dashboardToast" role="status" aria-live="polite"><span class="toast-mark">✓</span><div><strong id="dashboardToastTitle"></strong><small id="dashboardToastMessage"></small></div></div>
+  <svg class="student-nav-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="student-icon-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="student-icon-events" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18m-13 4h2m4 0h2"/></symbol>
+    <symbol id="student-icon-qr" viewBox="0 0 24 24"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h2v2h-2zm6 0v3h-3v3h3M12 3v3m0 5v3m-9-2h4m5 6v3m0-12h3"/></symbol>
+    <symbol id="student-icon-attendance" viewBox="0 0 24 24"><path d="m3 12 4 4L17 6m-6 10 3 3 7-8"/></symbol>
+    <symbol id="student-icon-more" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="student-icon-history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v6l4 2"/></symbol>
+    <symbol id="student-icon-fines" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zm3 5h6m-6 4h6"/></symbol>
+    <symbol id="student-icon-face" viewBox="0 0 24 24"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4M8 9h1m6 0h1m-8 6q4 4 8 0"/></symbol>
+    <symbol id="student-icon-surveys" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zm0 8h6m-6 4h6"/></symbol>
+    <symbol id="student-icon-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a7 7 0 0 1 7-6h2a7 7 0 0 1 7 6v2"/></symbol>
+    <symbol id="student-icon-logout" viewBox="0 0 24 24"><path d="M10 4H5v16h5m4-12 4 4-4 4m-4-4h11"/></symbol>
+  </svg>
+  <nav class="student-mobile-nav" aria-label="Student mobile navigation">
+    <button type="button" data-view="dashboard" data-student-mobile-view aria-current="page" class="active"><span class="student-mobile-nav-icon"><svg aria-hidden="true"><use href="#student-icon-dashboard"></use></svg></span><span>Dashboard</span></button>
+    <button type="button" data-view="events" data-student-mobile-view><span class="student-mobile-nav-icon"><svg aria-hidden="true"><use href="#student-icon-events"></use></svg></span><span>Events</span></button>
+    <button type="button" data-view="attendance-qr" data-student-mobile-view aria-label="My Attendance QR"><span class="student-mobile-nav-icon"><svg aria-hidden="true"><use href="#student-icon-qr"></use></svg></span><span>My QR</span></button>
+    <button type="button" data-view="attendances" data-student-mobile-view aria-label="My Attendances"><span class="student-mobile-nav-icon"><svg aria-hidden="true"><use href="#student-icon-attendance"></use></svg></span><span>Attendance</span></button>
+    <button type="button" data-view="more" data-student-mobile-view aria-label="More student pages"><span class="student-mobile-nav-icon"><svg aria-hidden="true"><use href="#student-icon-more"></use></svg><span class="student-mobile-more-warning" data-student-more-fine-warning hidden aria-label="Pending community service">!</span></span><span>More</span></button>
+  </nav>
   <script type="module" src="../assets/js/dashboard.js?v=20261122-feature-folders"></script>
   <script type="module" src="../assets/js/controllers/location/HometownPickerController.js?v=20261101"></script>
 </body>

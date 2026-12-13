@@ -672,7 +672,7 @@ export class StudentDashboard {
     );
     dashboard.listen(
       'fines',
-      ['dashboard', 'fines', 'profile'],
+      ['dashboard', 'fines', 'profile', 'more'],
       query(collection(db, 'fines'), where('studentUid', '==', currentUser.uid)),
       (snapshot) => {
         dashboard.fines = snapshot.docs.map((item) => ({
@@ -1367,6 +1367,10 @@ export class StudentDashboard {
     const hasPendingFine = dashboard.fines.some((fine) => fine.status !== 'Completed');
     fineWarning.hidden = !hasPendingFine;
     fineWarning.closest('.nav-button').classList.toggle('has-pending-fines', hasPendingFine);
+    for (const warning of dashboard.document.querySelectorAll?.(
+      '[data-student-more-fine-warning]'
+    ) || [])
+      warning.hidden = !hasPendingFine;
     if (!dashboard.fines.length) {
       container.innerHTML = '<div class="empty-state panel">You have no assigned fines.</div>';
       return;
@@ -1426,6 +1430,7 @@ export class StudentDashboard {
     );
     badge.textContent = 'Profile active';
     badge.className = 'badge green';
+    badge.hidden = true;
     dashboard.document.querySelectorAll('[data-student-name]').forEach((element) => {
       element.textContent = fullName;
     });
@@ -1450,19 +1455,20 @@ export class StudentDashboard {
       ? `<img src="${escapeHtml(dashboard.studentProfile.photoDataUrl)}" alt="${escapeHtml(fullName)} profile photo">`
       : escapeHtml(initials);
     const fineCount = dashboard.fines.length;
-    container.innerHTML = `<div class="profile-grid"><article class="panel student-profile-card"><header class="student-profile-header"><div class="student-profile-identity"><div class="profile-avatar">${profileVisual}</div><div><h3>${escapeHtml(fullName)}</h3><p>Student ID · ${escapeHtml(dashboard.studentProfile.accountId)}</p><span>Course Registered · <strong>${escapeHtml(dashboard.studentProfile.course || 'Not assigned')}</strong></span></div></div><button class="primary-button" type="button" id="editStudentProfile">Edit profile</button></header><div class="student-profile-details"><div class="profile-fact"><span>Birthday</span><strong>${escapeHtml(formatBirthday(dashboard.studentProfile.birthday))}</strong></div><div class="profile-fact"><span>Course</span><strong>${escapeHtml(dashboard.studentProfile.course || 'Not assigned')}</strong></div><div class="profile-fact"><span>Section</span><strong>${escapeHtml(dashboard.studentProfile.section)}</strong></div><div class="profile-fact"><span>Account</span><strong>Active</strong></div><div class="profile-fact"><span>Student ID</span><strong>${escapeHtml(dashboard.studentProfile.accountId)}</strong></div><div class="profile-fact"><span>Phone</span><strong>${escapeHtml(dashboard.studentProfile.phone || 'Not provided')}</strong></div><div class="profile-fact profile-fact-wide"><span>Email</span><strong>${escapeHtml(dashboard.studentProfile.email || 'Not provided')}</strong></div></div><footer class="student-profile-actions"><button class="outline-button" type="button" id="checkStudentFines">Check attendance fines${fineCount ? ` (${fineCount})` : ''}</button></footer></article></div>`;
-    container
-      .querySelector('.student-profile-details')
-      ?.insertAdjacentHTML(
-        'afterbegin',
-        `<div class="profile-fact"><span>Age</span><strong>${escapeHtml(ageLabel(dashboard.studentProfile.birthday))}</strong></div><div class="profile-fact profile-fact-wide"><span>Hometown</span><strong>${escapeHtml(hometownLabel(dashboard.studentProfile))}</strong></div>`
-      );
-    container
-      .querySelector('.student-profile-details')
-      ?.insertAdjacentHTML(
-        'afterbegin',
-        `<div class="profile-fact"><span>Gender</span><strong>${GenderPolicy.label(dashboard.studentProfile.gender)}</strong></div>`
-      );
+    const row = (label, value, className = '') =>
+      `<div class="student-profile-row ${className}"><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`;
+    const group = (title, rows) =>
+      `<section class="student-profile-group" aria-label="${title}"><h4>${title}</h4><dl>${rows.join('')}</dl></section>`;
+    container.innerHTML = `<article class="student-profile-card student-profile-compact">
+      <header class="student-profile-header">
+        <div class="student-profile-identity"><div class="profile-avatar">${profileVisual}</div><div class="student-profile-name"><span class="badge green student-profile-active">Active</span><h3>${escapeHtml(fullName)}</h3><p>Student ID <strong>${escapeHtml(dashboard.studentProfile.accountId)}</strong></p></div></div>
+        <button class="primary-button" type="button" id="editStudentProfile">Edit profile</button>
+      </header>
+      ${group('Academic information', [row('Course', dashboard.studentProfile.course || 'Not assigned'), row('Section', dashboard.studentProfile.section || 'Not assigned')])}
+      ${group('Personal information', [row('Gender', GenderPolicy.label(dashboard.studentProfile.gender)), row('Birthday', formatBirthday(dashboard.studentProfile.birthday)), row('Age', ageLabel(dashboard.studentProfile.birthday)), row('Hometown', hometownLabel(dashboard.studentProfile))])}
+      ${group('Contact information', [row('Phone', dashboard.studentProfile.phone || 'Not provided', 'student-profile-phone'), row('Email', dashboard.studentProfile.email || 'Not provided', 'student-profile-email')])}
+      <footer class="student-profile-actions"><button class="outline-button" type="button" id="checkStudentFines"><span>Attendance fines${fineCount ? ` (${fineCount})` : ''}<small>View your fine details</small></span><span aria-hidden="true">→</span></button></footer>
+    </article>`;
   }
   serviceRecordMarkup(fine) {
     const dashboard = this;

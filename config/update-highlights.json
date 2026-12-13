@@ -1,4 +1,9 @@
 {
+  "1.9.10": [
+    "Five fixed student navigation tabs and a More menu keep every student page easy to reach.",
+    "Compact Profile groups academic, personal and contact details while retaining editing, photos and fines.",
+    "Keeps the existing attendance, notifications, accounts and in-app updater."
+  ],
   "1.9.9": [
     "Event History shows separate check-in and checkout schedules in Philippine time, with During only when enabled.",
     "The dashboard uses compact mobile counts, a separate needs-attention notice and a smaller upcoming-events panel.",

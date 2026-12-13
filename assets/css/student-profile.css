@@ -1,0 +1,164 @@
+/* Compact student profile. The shared profile editor and admin pages retain their styles. */
+.student-profile-page {
+  max-width: 640px;
+  margin-inline: auto;
+}
+.student-profile-page .student-profile-intro h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.student-profile-page #profileStatusBadge:not([hidden]) {
+  margin-bottom: 16px;
+}
+.student-profile-page #profileStatusBadge[hidden] {
+  display: none !important;
+}
+.student-profile-page .student-profile-compact {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.student-profile-page .student-profile-header {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface, #fff);
+}
+.student-profile-page .student-profile-identity {
+  gap: 14px;
+}
+.student-profile-page .profile-avatar {
+  width: 62px;
+  height: 62px;
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.student-profile-page .student-profile-name {
+  min-width: 0;
+}
+.student-profile-page .student-profile-active {
+  display: inline-flex;
+  margin: 0 0 7px;
+  font-size: 0.65rem;
+  line-height: 1.3;
+}
+.student-profile-page .student-profile-name h3 {
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+.student-profile-page .student-profile-name p {
+  font-size: 0.74rem;
+  margin: 6px 0 0;
+}
+.student-profile-page .student-profile-name p strong {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.student-profile-page #editStudentProfile {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 16px;
+  font-size: 0.8rem;
+}
+.student-profile-page .student-profile-group h4 {
+  margin: 0 0 10px;
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+.student-profile-page .student-profile-group dl {
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface, #fff);
+}
+.student-profile-page .student-profile-row {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 0;
+}
+.student-profile-page .student-profile-row + .student-profile-row {
+  border-top: 1px solid var(--line);
+}
+.student-profile-page .student-profile-row dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.student-profile-page .student-profile-row dd {
+  margin: 0;
+  text-align: right;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.student-profile-page .student-profile-phone dd {
+  white-space: nowrap;
+}
+.student-profile-page .student-profile-actions {
+  padding: 0;
+}
+.student-profile-page #checkStudentFines {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  font-size: 0.8rem;
+  padding: 15px 16px;
+  background: var(--surface, #fff);
+}
+.student-profile-page #checkStudentFines small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.student-profile-page .policy-profile-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 16px 0 0;
+}
+.student-profile-page .policy-profile-links a {
+  color: var(--muted);
+  font-size: 0.68rem;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+@media (max-width: 380px) {
+  .student-profile-page .student-profile-header {
+    padding: 15px;
+  }
+  .student-profile-page .profile-avatar {
+    width: 48px;
+    height: 48px;
+  }
+  .student-profile-page .student-profile-row {
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+@media (max-width: 480px) {
+  .student-profile-page .student-profile-email {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .student-profile-page .student-profile-email dd {
+    text-align: left;
+  }
+}
