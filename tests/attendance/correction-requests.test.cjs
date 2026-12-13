@@ -5,6 +5,46 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '../..');
 
+test('student request form waits for loaded requests before prefilling and preserves drafts across screens', async () => {
+  const f = await fixture();
+  const nodes = {
+    '[data-request-form-panel]': { hidden: true },
+    '[data-request-history-panel]': { hidden: false },
+    '[data-request-event]': { value: '', options: [{ value: 'morning' }] },
+    '[name="kind"]': { value: '' },
+    '[name="reason"]': { value: 'My saved draft', focus() {} },
+    '[data-request-selected-event]': { textContent: '' },
+    '[data-request-reason-count]': { textContent: '' },
+  };
+  const ui = new f.exports.CorrectionRequestsController({
+    root: { querySelector: (key) => nodes[key], scrollIntoView() {} },
+    db: {},
+    user: { uid: 'student' },
+    getEvents: () => [{ ...f.stored.get('events/morning'), id: 'morning' }],
+    escapeHtml: String,
+    notify() {},
+  });
+  ui.initialized = true;
+  ui.refreshEvents = () => {};
+  ui.openStudentForm('morning', 'missed-checkout');
+  assert.equal(ui.pendingStudentSession.eventId, 'morning');
+  assert.equal(nodes['[data-request-form-panel]'].hidden, false);
+  assert.equal(nodes['[name="reason"]'].value, 'My saved draft');
+  ui.available = true;
+  ui.completeStudentPrefill();
+  assert.equal(ui.pendingStudentSession, null);
+  assert.equal(nodes['[data-request-event]'].value, 'morning');
+  assert.equal(nodes['[name="kind"]'].value, 'missed-checkout');
+  assert.match(nodes['[data-request-selected-event]'].textContent, /Morning/);
+  ui.showStudentScreen('history');
+  assert.equal(nodes['[data-request-form-panel]'].hidden, true);
+  assert.equal(nodes['[data-request-history-panel]'].hidden, false);
+  assert.equal(nodes['[name="reason"]'].value, 'My saved draft');
+  ui.requests = [{ eventId: 'morning', status: 'approved' }];
+  assert.equal(ui.focusSession('morning', 'missed-checkout'), false);
+  assert.equal(nodes['[name="reason"]'].value, 'My saved draft');
+});
+
 test('summary correction shortcut only prefills the existing form and never duplicates or submits requests', async () => {
   const f = await fixture(),
     messages = [],
@@ -570,7 +610,7 @@ test('request submit shows a spinner until acknowledgement, blocks duplicate tap
   assert.equal(messages[1][0], 'Request not saved');
 });
 
-test('student correction details load only in the visible summary and reject responses after leaving', async () => {
+test('student correction details load only in the visible request workspace and reject responses after leaving', async () => {
   const f = await fixture(),
     handlers = new Map();
   let view = 'dashboard';
@@ -583,10 +623,13 @@ test('student correction details load only in the visible summary and reject res
     addEventListener: (name, fn) => handlers.set(name, fn),
     removeEventListener: (name) => handlers.delete(name),
   };
+  let focused = 0;
   const nodes = {
     '[data-request-list]': { innerHTML: '' },
     '[data-request-sync]': {},
-    '[data-request-event]': { value: '' },
+    '[data-request-event]': { value: '', options: [{ value: 'morning' }] },
+    '[name="kind"]': { value: '' },
+    '[name="reason"]': { value: 'Preserved draft', focus: () => focused++ },
   };
   const rootNode = {
     hidden: false,
@@ -611,11 +654,20 @@ test('student correction details load only in the visible summary and reject res
   view = 'attendances';
   handlers.get('presence:viewchange')();
   assert.ok(f.liveReference);
+  const reference = f.liveReference;
+  ui.openStudentForm('morning', 'missed-checkout');
+  assert.equal(focused, 0);
   f.emit({
     docs: [{ id: 'one', data: () => ({ reason: 'Saved', status: 'pending' }) }],
     metadata: {},
   });
   assert.equal(ui.requests.length, 1);
+  assert.equal(focused, 1);
+  assert.equal(nodes['[data-request-event]'].value, 'morning');
+  assert.equal(nodes['[name="kind"]'].value, 'missed-checkout');
+  ui.showStudentScreen('history');
+  assert.equal(f.liveReference, reference);
+  assert.equal(nodes['[name="reason"]'].value, 'Preserved draft');
   view = 'profile';
   handlers.get('presence:viewchange')();
   assert.equal(f.unsubscribed, true);

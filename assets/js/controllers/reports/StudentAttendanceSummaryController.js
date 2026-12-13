@@ -50,13 +50,18 @@ export class StudentAttendanceSummaryController {
     this.tabs = [...this.document.querySelectorAll('[data-attendance-tab]')];
     for (const tab of this.tabs)
       this.scope.listen(tab, 'click', () => this.selectTab(tab.dataset.attendanceTab));
+    for (const button of this.document.querySelectorAll('[data-attendance-open-requests]'))
+      this.scope.listen(button, 'click', () => this.selectTab('requests'));
     this.scope.listen(this.root, 'click', (event) => {
       const correction = event.target.closest('[data-summary-correction]');
       if (correction) {
         const row = this.result?.rows.find(
           (row) => row.eventId === correction.dataset.summaryCorrection
         );
-        if (row?.canRequest) void this.requestCorrection?.(row.eventId, row.requestKind);
+        if (row?.canRequest) {
+          this.selectTab('requests');
+          void this.requestCorrection?.(row.eventId, row.requestKind);
+        }
       }
       if (event.target.closest('[data-summary-previous]')) {
         this.page = Math.max(0, this.page - 1);
@@ -78,7 +83,7 @@ export class StudentAttendanceSummaryController {
     this.render();
   }
   selectTab(name) {
-    if (!['records', 'summary'].includes(name)) return;
+    if (!['records', 'summary', 'requests'].includes(name)) return;
     for (const tab of this.tabs) {
       const selected = tab.dataset.attendanceTab === name;
       tab.setAttribute('aria-pressed', String(selected));
@@ -87,7 +92,11 @@ export class StudentAttendanceSummaryController {
     const records = this.document.querySelector('#studentAttendanceRecordsPanel');
     if (records) records.hidden = name !== 'records';
     const corrections = this.document.querySelector('#studentCorrectionRequests');
-    if (corrections) corrections.hidden = name !== 'summary';
+    if (corrections) corrections.hidden = name !== 'requests';
+    for (const selector of ['.student-attendance-tabs', '.attendance-section-head']) {
+      const element = this.document.querySelector(selector);
+      if (element) element.hidden = name === 'requests';
+    }
     this.root.hidden = name !== 'summary';
     this.onTabChange(name);
     if (name === 'summary') this.render();
@@ -143,7 +152,14 @@ export class StudentAttendanceSummaryController {
       heading.textContent = group.title;
       card.append(heading);
       const date = this.document.createElement('p');
-      date.textContent = group.date || 'Date unavailable';
+      date.textContent = /^\d{4}-\d{2}-\d{2}$/.test(group.date || '')
+        ? new Date(`${group.date}T12:00:00+08:00`).toLocaleDateString('en-PH', {
+            timeZone: 'Asia/Manila',
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          })
+        : group.date || 'Date unavailable';
       card.append(date);
       const sessions = this.document.createElement('div');
       sessions.className = 'student-summary-sessions';
@@ -155,18 +171,32 @@ export class StudentAttendanceSummaryController {
         name.textContent = row.session;
         session.append(name);
         const description = this.document.createElement('p');
+        description.className = 'student-summary-session-status';
         description.textContent = `${row.label}${row.arrival ? ` · ${row.arrival}` : ''}${row.corrected ? ' · Manually corrected' : ''}`;
         session.append(description);
-        const times = this.document.createElement('p');
+        const times = this.document.createElement('dl');
         times.className = 'student-summary-times';
-        times.textContent = `Check-in: ${time(row.checkIn)} · Check-out: ${time(row.checkOut)} (PH)`;
+        for (const [label, stamp] of [
+          ['IN · Check-in', row.checkIn],
+          ['OUT · Check-out', row.checkOut],
+        ]) {
+          const line = this.document.createElement('div');
+          const name = this.document.createElement('dt');
+          name.textContent = label;
+          const value = this.document.createElement('dd');
+          value.textContent = time(stamp);
+          line.append(name);
+          line.append(value);
+          times.append(line);
+        }
         session.append(times);
         if (row.canRequest) {
           const button = this.document.createElement('button');
           button.type = 'button';
           button.className = 'outline-button';
           button.dataset.summaryCorrection = row.eventId;
-          button.textContent = `Request ${row.session.toLowerCase()} correction`;
+          button.textContent = 'Request correction';
+          button.setAttribute('aria-label', `Request ${row.session.toLowerCase()} correction`);
           session.append(button);
         }
         sessions.append(session);

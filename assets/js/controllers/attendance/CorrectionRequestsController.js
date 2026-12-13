@@ -31,9 +31,11 @@ export class CorrectionRequestsController {
     getUser = () => user,
     requestRepository,
     getCachedDetail = () => null,
+    onStudentSummary = () => {},
   }) {
     Object.assign(this, {
       getCachedDetail,
+      onStudentSummary,
       getUser,
       requestRepository,
       window,
@@ -60,17 +62,11 @@ export class CorrectionRequestsController {
     if (this.initialized || !this.root) return;
     this.initialized = true;
     const e = this.escapeHtml;
-    this.root.innerHTML = `<h3>${this.admin ? 'Review correction requests' : 'Request an attendance correction'}</h3><p>Requests do not change attendance until an admin saves a verified correction. Existing fines are reviewed separately.</p>${
+    this.root.innerHTML = `${this.admin ? '<h3>Review correction requests</h3><p>Requests do not change attendance until an admin saves a verified correction. Existing fines are reviewed separately.</p>' : ''}${
       this.admin
         ? `<form data-request-id-form class="correction-request-id-search"><label class="field">Search all requests by Student ID<input type="search" name="studentId" data-request-id placeholder="Enter complete Student ID" maxlength="100"></label><button class="primary-button" type="submit" data-request-id-submit>Search Student ID</button></form><div class="correction-request-filters"><label class="field request-search-field">Search loaded requests<input type="search" data-request-search placeholder="Name, ID or email in loaded results"></label><label class="field">Section in loaded requests<select data-request-section><option value="">All sections</option></select></label><label class="field">Status<select data-request-filter><option value="pending">Pending</option><option value="all">All requests</option><option value="approved">Approved</option><option value="declined">Declined</option></select></label><button class="outline-button" type="button" data-clear-request-filters>Clear</button></div>`
-        : `<form data-request-form class="correction-request-form"><label class="field">Event and session<select name="eventId" required data-request-event></select></label><label class="field">Problem<select name="kind">${Object.entries(
-            CORRECTION_KINDS
-          )
-            .map(([value, label]) => `<option value="${value}">${e(label)}</option>`)
-            .join(
-              ''
-            )}</select></label><label class="field full">Reason<textarea name="reason" minlength="5" maxlength="1000" required></textarea></label><p class="full">Choose a closed session assigned to you. One request is kept per session, including its final decision. Contact an admin if further review is needed.</p><button class="primary-button" type="submit">Submit request</button></form>`
-    }<p data-request-sync role="status">Loading requests…</p><div data-request-list></div>${this.admin ? '<div class="correction-request-pages"><p data-request-loaded></p><button class="outline-button" type="button" data-request-refresh>Refresh</button><button class="primary-button" type="button" data-request-more hidden>Load more</button></div>' : ''}`;
+        : this.studentWorkspace(e)
+    }${this.admin ? '<p data-request-sync role="status">Loading requests…</p><div data-request-list></div><div class="correction-request-pages"><p data-request-loaded></p><button class="outline-button" type="button" data-request-refresh>Refresh</button><button class="primary-button" type="button" data-request-more hidden>Load more</button></div>' : ''}`;
     this.onSubmit = (event) => {
       event.preventDefault();
       void this.submit(event);
@@ -88,9 +84,14 @@ export class CorrectionRequestsController {
     };
     this.onInput = (event) => {
       if (event.target.matches?.('[data-request-search]')) this.render();
+      if (!this.admin && event.target.matches?.('[name="reason"]')) this.updateStudentContext();
     };
     this.onChange = (event) => {
       if (event.target.matches?.('[data-request-section]')) this.render();
+      if (!this.admin && event.target.matches?.('[data-request-event]')) {
+        this.pendingStudentSession = null;
+        this.updateStudentContext();
+      }
     };
     this.root.addEventListener('submit', this.onSubmit);
     this.root.addEventListener('click', this.onClick);
@@ -121,6 +122,49 @@ export class CorrectionRequestsController {
     }
     this.refreshEvents();
   }
+  studentWorkspace(e) {
+    return `<section data-request-history-panel><button class="link-button student-request-back" type="button" data-request-summary>← Attendance summary</button><div class="student-request-page-heading"><div><h3>Correction requests</h3><p>Track your requests and admin decisions.</p></div><button class="primary-button" type="button" data-request-new>＋ New request</button></div><p data-request-sync role="status" aria-live="polite">Loading requests…</p><div data-request-list></div><p class="student-request-note">A request decision does not itself confirm that attendance was changed. Existing fines are reviewed separately.</p></section>
+      <section data-request-form-panel hidden><button class="link-button student-request-back" type="button" data-request-cancel>← Correction requests</button><div class="student-request-page-heading"><div><h3>Request a correction</h3><p>Tell the administrator what needs checking.</p></div></div><p class="student-request-notice">Attendance changes only after an admin saves a verified correction.</p><form data-request-form class="correction-request-form"><label class="field full">Event and session<select name="eventId" required data-request-event></select></label><p class="student-request-selection full" data-request-selected-event>Choose a closed session assigned to you.</p><label class="field full">Problem<select name="kind">${Object.entries(
+        CORRECTION_KINDS
+      )
+        .map(([value, label]) => `<option value="${value}">${e(label)}</option>`)
+        .join(
+          ''
+        )}</select></label><label class="field full">Reason<textarea name="reason" minlength="5" maxlength="1000" required placeholder="Explain what happened and what the administrator should check." aria-describedby="studentRequestReasonHelp"></textarea></label><div class="student-request-reason-meta full"><span id="studentRequestReasonHelp">Include the approximate time, if known. 5–1000 characters.</span><span data-request-reason-count>0 / 1000</span></div><details class="student-request-rules full"><summary>Request rules</summary><p>Choose a closed session assigned to you. One request is kept per session, including its final decision. Contact an admin if further review is needed. Existing fines are reviewed separately.</p></details><div class="student-request-form-actions full"><button class="outline-button" type="button" data-request-cancel>Cancel</button><button class="primary-button" type="submit">Submit request</button></div></form></section>`;
+  }
+  showStudentScreen(name) {
+    if (this.admin) return;
+    const form = this.root?.querySelector?.('[data-request-form-panel]');
+    const history = this.root?.querySelector?.('[data-request-history-panel]');
+    if (form) form.hidden = name !== 'form';
+    if (history) history.hidden = name === 'form';
+  }
+  openStudentForm(eventId, kind) {
+    if (!this.initialized || this.admin || this.busy) return;
+    this.showStudentScreen('form');
+    this.pendingStudentSession = eventId ? { eventId, kind } : null;
+    this.completeStudentPrefill();
+    this.updateStudentContext();
+  }
+  completeStudentPrefill() {
+    if (!this.available || !this.pendingStudentSession || this.busy) return;
+    const { eventId, kind } = this.pendingStudentSession;
+    this.pendingStudentSession = null;
+    this.focusSession(eventId, kind);
+  }
+  updateStudentContext() {
+    if (this.admin) return;
+    const select = this.root?.querySelector?.('[data-request-event]');
+    const selected = this.root?.querySelector?.('[data-request-selected-event]');
+    const event = this.getEvents?.().find((item) => item.id === select?.value);
+    if (selected)
+      selected.textContent = event
+        ? `${AttendanceViews.title(event)} · ${AttendanceViews.label(event)} · ${event.date} · Closed session`
+        : 'Choose a closed session assigned to you.';
+    const count = this.root?.querySelector?.('[data-request-reason-count]');
+    if (count)
+      count.textContent = `${this.root.querySelector('[name="reason"]')?.value?.length || 0} / 1000`;
+  }
   subscribe() {
     if (this.admin) {
       void this.reader?.load(true);
@@ -150,10 +194,12 @@ export class CorrectionRequestsController {
           ? 'Cached requests — reconnect to verify the latest decisions.'
           : 'Requests synced.';
         this.render();
+        this.completeStudentPrefill();
       },
       () => {
         if (!this.initialized || generation !== this.subscriptionGeneration) return;
         this.available = false;
+        this.pendingStudentSession = null;
         this.root.querySelector('[data-request-sync]').textContent =
           'Requests unavailable. Publish the latest Firestore rules and reload, or check your connection.';
         this.root.querySelector('[data-request-list]').textContent = 'Could not verify requests.';
@@ -182,6 +228,7 @@ export class CorrectionRequestsController {
         )
         .join('');
     if (events.some((event) => event.id === previous)) select.value = previous;
+    this.updateStudentContext();
   }
   updateBadge(count) {
     if (!this.badge) return;
@@ -197,6 +244,7 @@ export class CorrectionRequestsController {
       return false;
     }
     if (this.requests.some((item) => item.eventId === eventId)) {
+      this.showStudentScreen('history');
       this.root.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
       this.notify(
         'Request already submitted',
@@ -213,9 +261,11 @@ export class CorrectionRequestsController {
       );
       return false;
     }
+    this.showStudentScreen('form');
     select.value = eventId;
     if (CORRECTION_KINDS[kind]) this.root.querySelector('[name="kind"]').value = kind;
     this.root.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    this.updateStudentContext();
     this.root.querySelector('[name="reason"]').focus();
     return true;
   }
@@ -305,11 +355,11 @@ export class CorrectionRequestsController {
       <div class="student-correction-heading"><div><h4>${e(title)}</h4><p>${e(details)}</p></div><span class="badge ${tone}">${e(status)}</span></div>
       <div class="student-correction-sections">
         <section class="student-correction-section"><h5>Your request</h5><span class="student-correction-kind">${e(CORRECTION_KINDS[item.kind] || item.kind)}</span><p class="correction-request-reason">${e(item.reason)}</p><small>Submitted · ${e(date(item.submittedAt))} (PH)</small></section>
-        <section class="student-correction-section student-correction-outcome"><h5>Admin decision</h5>${
+        <details class="student-correction-section student-correction-outcome"><summary>View admin decision</summary>${
           item.status === 'pending'
             ? '<p class="correction-request-reason">Awaiting admin review.</p><small>Your attendance has not changed.</small>'
             : `<p class="correction-request-reason">${e(item.decisionReason || 'No decision note provided.')}</p><small>Reviewed by <strong>${e(item.reviewedByName || 'Administrator')}</strong><br>${e(date(item.reviewedAt))} (PH)</small>`
-        }</section>
+        }</details>
       </div></article>`;
   }
   refreshFilters() {
@@ -362,7 +412,11 @@ export class CorrectionRequestsController {
           kind: form.elements.kind.value,
           reason: form.elements.reason.value,
         });
-        if (this.initialized) form.reset();
+        if (this.initialized) {
+          form.reset();
+          this.showStudentScreen('history');
+          this.updateStudentContext();
+        }
         this.notify(
           'Request submitted',
           'Your attendance is unchanged until an administrator saves a verified correction.'
@@ -393,6 +447,23 @@ export class CorrectionRequestsController {
     }
   }
   async click(event) {
+    if (!this.admin) {
+      if (this.busy) return;
+      if (event.target.closest('[data-request-summary]')) {
+        this.pendingStudentSession = null;
+        this.onStudentSummary();
+        return;
+      }
+      if (event.target.closest('[data-request-new]')) {
+        this.openStudentForm();
+        return;
+      }
+      if (event.target.closest('[data-request-cancel]')) {
+        this.pendingStudentSession = null;
+        this.showStudentScreen('history');
+        return;
+      }
+    }
     if (this.admin && this.busy) return;
     if (this.admin && event.target.closest('[data-request-more]')) {
       await this.reader.load();
