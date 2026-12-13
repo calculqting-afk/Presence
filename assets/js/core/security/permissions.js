@@ -110,6 +110,7 @@ export const ROLE_VIEWS = Object.freeze(
               'events',
               'attendance-qr',
               'attendances',
+              'more', // Student navigation page only; grants no additional operations.
               'history',
               'fines',
               'face',

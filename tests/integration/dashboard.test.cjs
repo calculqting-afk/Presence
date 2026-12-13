@@ -3996,6 +3996,137 @@ test('notifications pause during password renewal and ignore stale failures befo
   controller.dispose();
 });
 
+test('More reuses the existing fines listener so warnings remain live after refresh without duplicate subscriptions', async () => {
+  const browser = fakeBrowser();
+  const shared = birthdayOnboardingShared({
+    currentUser: { uid: 'student' },
+    ROLE_VIEWS: {
+      student: [
+        'dashboard',
+        'events',
+        'attendance-qr',
+        'attendances',
+        'more',
+        'history',
+        'fines',
+        'face',
+        'surveys',
+        'profile',
+      ],
+    },
+  });
+  const { StudentDashboard } = await isolatedModule(
+    'assets/js/student/StudentDashboard.js',
+    shared,
+    browser
+  );
+  const registered = [];
+  const state = {
+    listen: (key, views) => registered.push({ key, views }),
+    receiveEvents() {},
+    receiveAttendance() {},
+    scheduleEventRender() {},
+    renderFines() {},
+    document: browser.document,
+    subscriptions: { setView() {} },
+    view: 'more',
+  };
+  StudentDashboard.prototype.startSubscriptions.call(state);
+  const fines = registered.filter((item) => item.key === 'fines');
+  assert.equal(fines.length, 1);
+  assert.ok(fines[0].views.includes('more'));
+  assert.ok(fines[0].views.includes('fines'));
+});
+
+test('student More navigation selects the mobile tab for secondary pages while preserving each real route', async () => {
+  const { ROLE_VIEWS } = await import('../../assets/js/core/security/permissions.js');
+  const { pageCopy } = await import('../../assets/js/core/dashboard/DashboardPresentation.js');
+  assert.ok(ROLE_VIEWS.student.includes('more'));
+  assert.ok(!ROLE_VIEWS.attendance_admin.includes('more'));
+  const browser = fakeBrowser();
+  const secondary = ['history', 'fines', 'face', 'surveys', 'profile'];
+  const makeButton = (view, mobile = false) => ({
+    dataset: { view, ...(mobile ? { studentMobileView: '' } : {}) },
+    selected: false,
+    current: false,
+    classList: {
+      toggle(_name, selected) {
+        this.owner.selected = selected;
+      },
+    },
+    setAttribute() {
+      this.current = true;
+    },
+    removeAttribute() {
+      this.current = false;
+    },
+  });
+  const buttons = ['dashboard', 'events', 'attendance-qr', 'attendances', 'more'].map((view) =>
+    makeButton(view, true)
+  );
+  buttons.push(...secondary.map((view) => makeButton(view)));
+  buttons.forEach((button) => (button.classList.owner = button));
+  const sections = [...ROLE_VIEWS.student].map((view) => ({
+    dataset: { section: view },
+    hidden: true,
+  }));
+  const back = { hidden: true };
+  browser.document.querySelectorAll = (selector) =>
+    ({ '[data-view]': buttons, '[data-section]': sections, '[data-student-more-back]': [back] })[
+      selector
+    ] || [];
+  browser.window.dispatchEvent = () => {};
+  browser.window.scrollTo = () => {};
+  browser.CustomEvent = class {
+    constructor(type, options) {
+      this.type = type;
+      this.detail = options.detail;
+    }
+  };
+  let reads = 0;
+  const shared = birthdayOnboardingShared({
+    dashboardRole: 'student',
+    currentUserRole: 'student',
+    ROLE_VIEWS,
+    pageCopy,
+    setDashboardViewState() {},
+    getDocFromServer() {
+      reads++;
+      throw Error('Unexpected navigation read');
+    },
+  });
+  const { DashboardNavigationController } = await isolatedModule(
+    'assets/js/controllers/dashboard/DashboardNavigationController.js',
+    shared,
+    browser
+  );
+  const navigation = new DashboardNavigationController(browser);
+  for (const view of [
+    'dashboard',
+    'events',
+    'attendance-qr',
+    'attendances',
+    'more',
+    ...secondary,
+  ]) {
+    navigation.renderView(view);
+    assert.equal(navigation.activeView, view);
+    assert.deepEqual(
+      sections.filter((section) => !section.hidden).map((section) => section.dataset.section),
+      [view]
+    );
+    const active = buttons.filter(
+      (button) => button.dataset.studentMobileView !== undefined && button.current
+    );
+    assert.equal(active.length, 1);
+    assert.equal(active[0].dataset.view, secondary.includes(view) ? 'more' : view);
+    assert.equal(back.hidden, !secondary.includes(view));
+  }
+  navigation.renderView('assign-fine');
+  assert.equal(navigation.activeView, 'profile');
+  assert.equal(reads, 0);
+});
+
 test('shared navigation history is idempotent and cleans up modal and popstate listeners', async () => {
   const browser = fakeBrowser();
   let pushes = 0,
@@ -4874,6 +5005,25 @@ for (const role of ['admin', 'student'])
         browser.document.querySelector('#studentProfileContent').innerHTML,
         /student-profile-card/
       );
+      const profileMarkup = browser.document.querySelector('#studentProfileContent').innerHTML;
+      for (const label of ['Academic information', 'Personal information', 'Contact information'])
+        assert.ok(profileMarkup.includes(label), label + ' stays visible');
+      for (const label of [
+        'Course',
+        'Section',
+        'Gender',
+        'Birthday',
+        'Age',
+        'Hometown',
+        'Phone',
+        'Email',
+      ])
+        assert.ok(profileMarkup.includes(`<dt>${label}</dt>`), label + ' stays visible');
+      assert.equal((profileMarkup.match(/Student ID/g) || []).length, 1);
+      assert.equal((profileMarkup.match(/id="editStudentProfile"/g) || []).length, 1);
+      assert.equal((profileMarkup.match(/id="checkStudentFines"/g) || []).length, 1);
+      assert.equal(browser.document.querySelector('#profileStatusBadge').hidden, true);
+      assert.doesNotMatch(profileMarkup, /Course Registered|profile-fact/);
       controller.applyProfile({
         ...controller.studentProfile,
         firstName: 'Updated',

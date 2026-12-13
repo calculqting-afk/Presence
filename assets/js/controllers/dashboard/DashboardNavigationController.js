@@ -31,6 +31,7 @@ import {
   showDashboardToast,
 } from '../../dashboard.js?v=20261122-feature-folders';
 export class DashboardNavigationController {
+  static studentMoreViews = Object.freeze(['history', 'fines', 'face', 'surveys', 'profile']);
   constructor({
     document = globalThis.document,
     window = globalThis.window,
@@ -219,13 +220,24 @@ export class DashboardNavigationController {
       activeView: viewName,
     });
     dashboard.document.querySelectorAll('[data-view]').forEach((button) => {
-      const selected = button.dataset.view === viewName;
+      const mobileView =
+        dashboardRole === 'student' &&
+        button.dataset.studentMobileView !== undefined &&
+        DashboardNavigationController.studentMoreViews.includes(viewName)
+          ? 'more'
+          : viewName;
+      const selected = button.dataset.view === mobileView;
       button.classList.toggle('active', selected);
       if (selected) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
     dashboard.document.querySelectorAll('[data-section]').forEach((section) => {
       section.hidden = section.dataset.section !== viewName;
+    });
+    dashboard.document.querySelectorAll('[data-student-more-back]').forEach((button) => {
+      button.hidden =
+        dashboardRole !== 'student' ||
+        !DashboardNavigationController.studentMoreViews.includes(viewName);
     });
     const copy = pageCopy[dashboardRole][viewName];
     if (copy)
