@@ -1,4 +1,9 @@
 {
+  "1.9.11": [
+    "Compact admin dashboard with smaller summary cards, a slimmer greeting and grouped shortcuts.",
+    "Keeps existing counts, analytics, event timeline, live attendance, mascot and role-based access.",
+    "Retains the student navbar, Profile improvements, attendance records and existing in-app updater."
+  ],
   "1.9.10": [
     "Five fixed student navigation tabs and a More menu keep every student page easy to reach.",
     "Compact Profile groups academic, personal and contact details while retaining editing, photos and fines.",
