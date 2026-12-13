@@ -257,7 +257,7 @@ test('summary controller switches views, safely renders, filters and disposes li
         '#studentAttendanceRecordsPanel': records,
         '#studentCorrectionRequests': corrections,
       })[selector],
-    querySelectorAll: () => tabs,
+    querySelectorAll: (selector) => (selector === '[data-attendance-tab]' ? tabs : []),
     createElement: node,
   };
   const window = Object.assign(node(), {
@@ -295,17 +295,25 @@ test('summary controller switches views, safely renders, filters and disposes li
   tabs[1].handlers.get('click')();
   assert.equal(root.hidden, false);
   assert.equal(records.hidden, true);
+  assert.equal(corrections.hidden, true);
+  controller.selectTab('requests');
+  assert.equal(root.hidden, true);
   assert.equal(corrections.hidden, false);
   corrections.querySelector('reason').value = 'Preserved request draft';
   tabs[0].handlers.get('click')();
   assert.equal(corrections.hidden, true);
   assert.equal(records.hidden, false);
   tabs[1].handlers.get('click')();
-  assert.equal(corrections.hidden, false);
+  assert.equal(corrections.hidden, true);
   assert.equal(corrections.querySelector('reason').value, 'Preserved request draft');
   assert.equal(root.querySelector('[data-summary-count="absent"]').textContent, 1);
   const card = root.querySelector('[data-summary-list]').children[0];
   assert.equal(card.children[0].textContent, '<script>name</script>');
+  const timeRows = card.children[2].children[0].children[2];
+  assert.equal(timeRows.className, 'student-summary-times');
+  assert.equal(timeRows.children.length, 2);
+  assert.equal(timeRows.children[0].children[0].textContent, 'IN · Check-in');
+  assert.equal(timeRows.children[0].children[1].textContent, 'Not recorded');
   root.handlers.get('click')({
     target: {
       closest: (selector) =>
@@ -371,4 +379,20 @@ test('historical face records retain completed totals and missed-checkout correc
   assert.equal(partial.rows[0].canRequest, true);
   assert.equal(partial.rows[0].requestKind, 'missed-checkout');
   assert.equal(partial.counts.absent, 0);
+});
+
+test('student page loads compact styles and keeps request shortcuts inside their own attendance panels', () => {
+  const fs = require('node:fs');
+  const html = fs.readFileSync(
+    require('node:path').resolve(__dirname, '../../pages/student-dashboard.html'),
+    'utf8'
+  );
+  assert.match(html, /student-attendance-refinement\.css\?v=/);
+  for (const id of ['studentAttendanceSummary', 'studentAttendanceRecordsPanel']) {
+    const panel = html.slice(html.indexOf(`id="${id}"`)).split('</article>')[0];
+    assert.match(panel, /data-attendance-open-requests/);
+  }
+  assert.ok(
+    html.indexOf('student-attendance-refinement.css') > html.indexOf('dashboard-theme.css')
+  );
 });

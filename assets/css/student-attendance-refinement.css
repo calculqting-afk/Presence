@@ -1,0 +1,424 @@
+/* Student summary and correction workspace only; admin review stays unchanged. */
+[data-dashboard='student'] .student-attendance-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-soft, var(--sky));
+  max-width: 480px;
+}
+[data-dashboard='student'] .student-attendance-tabs button {
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+[data-dashboard='student'] .student-attendance-tabs button.outline-button.active {
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+.student-attendance-tabs[hidden],
+.attendance-section-head[hidden],
+#studentCorrectionRequests [hidden] {
+  display: none !important;
+}
+#studentAttendanceSummary.panel,
+#studentCorrectionRequests.panel {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+#studentAttendanceSummary > h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#studentAttendanceSummary .student-summary-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface, var(--white));
+}
+#studentAttendanceSummary .student-summary-filter-heading,
+#studentAttendanceSummary .student-summary-month,
+#studentAttendanceSummary .student-summary-apply {
+  grid-column: 1 / -1;
+}
+#studentAttendanceSummary .student-summary-filter-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 0.72rem;
+}
+#studentAttendanceSummary .student-summary-filter-heading button {
+  min-height: 36px;
+  padding: 4px;
+}
+#studentAttendanceSummary .student-summary-filters label {
+  font-size: 0.68rem;
+  gap: 6px;
+}
+#studentAttendanceSummary .student-summary-filters input,
+#studentAttendanceSummary .student-summary-filters select {
+  padding: 10px;
+  font-size: 0.72rem;
+  background: var(--surface-soft, var(--sky));
+  color: var(--ink);
+}
+#studentAttendanceSummary .student-summary-apply {
+  min-height: 40px;
+  color: var(--blue);
+  background: var(--blue-soft);
+  border-color: transparent;
+  font-size: 0.7rem;
+}
+#studentAttendanceSummary .student-summary-totals {
+  gap: 10px;
+  margin: 20px 0 10px;
+}
+#studentAttendanceSummary .student-summary-totals > div {
+  min-width: 0;
+  padding: 14px;
+  background: var(--surface, var(--white));
+}
+#studentAttendanceSummary .student-summary-totals span {
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+#studentAttendanceSummary .student-summary-totals strong {
+  font-size: 1.5rem;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#studentAttendanceSummary .student-summary-help summary {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  color: var(--blue);
+  font-size: 0.67rem;
+  cursor: pointer;
+}
+#studentAttendanceSummary .student-summary-note,
+#studentAttendanceSummary .student-summary-sync {
+  margin: 7px 0;
+  font-size: 0.67rem;
+  line-height: 1.6;
+}
+#studentAttendanceSummary .student-summary-list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 23px;
+}
+#studentAttendanceSummary .student-summary-list-heading h4 {
+  margin: 0;
+  font-size: 0.85rem;
+}
+#studentAttendanceSummary .student-summary-list-heading span {
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+#studentAttendanceSummary .student-summary-list {
+  margin-top: 12px;
+}
+#studentAttendanceSummary .student-summary-row {
+  padding: 16px;
+  background: var(--surface, var(--white));
+  border-radius: 15px;
+}
+#studentAttendanceSummary .student-summary-row h4 {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  margin-bottom: 5px;
+}
+#studentAttendanceSummary .student-summary-row > p {
+  font-size: 0.67rem;
+  margin: 0;
+}
+#studentAttendanceSummary .student-summary-sessions {
+  margin-top: 14px;
+}
+#studentAttendanceSummary .student-summary-session {
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+#studentAttendanceSummary .student-summary-session h5 {
+  display: inline;
+  font-size: 0.75rem;
+}
+#studentAttendanceSummary .student-summary-session-status {
+  display: inline-block;
+  margin: 0 0 0 8px;
+  font-size: 0.67rem;
+}
+#studentAttendanceSummary .student-summary-times {
+  display: grid;
+  gap: 12px;
+  margin: 15px 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+#studentAttendanceSummary .student-summary-times > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: start;
+}
+#studentAttendanceSummary .student-summary-times dt {
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+#studentAttendanceSummary .student-summary-times dd {
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+#studentAttendanceSummary .student-summary-session button {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  font-size: 0.7rem;
+}
+#studentAttendanceSummary .student-summary-pagination {
+  margin: 12px 0 18px;
+  font-size: 0.65rem;
+}
+#studentAttendanceSummary .student-summary-pagination button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 0.67rem;
+}
+[data-dashboard='student'] .student-correction-workspace-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 0;
+  margin-top: 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--blue);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.student-correction-workspace-link > span:first-child {
+  display: grid;
+  gap: 5px;
+}
+.student-correction-workspace-link strong {
+  color: var(--ink);
+  font-size: 0.73rem;
+}
+.student-correction-workspace-link small {
+  color: var(--muted);
+  font-size: 0.65rem;
+  line-height: 1.5;
+}
+#studentCorrectionRequests {
+  margin-top: 0;
+}
+#studentCorrectionRequests .student-request-back {
+  min-height: 44px;
+  padding: 0;
+  font-size: 0.7rem;
+}
+#studentCorrectionRequests .student-request-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 12px 0 18px;
+}
+#studentCorrectionRequests .student-request-page-heading h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: -0.03em;
+}
+#studentCorrectionRequests .student-request-page-heading p {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+#studentCorrectionRequests .student-request-page-heading button {
+  min-height: 44px;
+  font-size: 0.72rem;
+}
+#studentCorrectionRequests [data-request-sync],
+#studentCorrectionRequests .student-request-note {
+  color: var(--muted);
+  font-size: 0.67rem;
+  line-height: 1.6;
+}
+#studentCorrectionRequests .student-request-notice {
+  margin: 0 0 18px;
+  padding: 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--blue-soft);
+  font-size: 0.7rem;
+  line-height: 1.6;
+}
+#studentCorrectionRequests .correction-request-form {
+  gap: 16px;
+}
+#studentCorrectionRequests .field {
+  font-size: 0.7rem;
+  color: var(--muted);
+  gap: 6px;
+}
+#studentCorrectionRequests select,
+#studentCorrectionRequests textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px;
+  background: var(--surface-soft, var(--white));
+  color: var(--ink);
+  font: inherit;
+}
+#studentCorrectionRequests textarea {
+  min-height: 115px;
+  line-height: 1.6;
+}
+#studentCorrectionRequests .student-request-selection {
+  margin: -5px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--blue);
+  color: var(--ink);
+  font-size: 0.7rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#studentCorrectionRequests .student-request-reason-meta {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -8px;
+  color: var(--muted);
+  font-size: 0.65rem;
+  line-height: 1.5;
+}
+#studentCorrectionRequests [data-request-reason-count] {
+  white-space: nowrap;
+}
+#studentCorrectionRequests .student-request-rules summary {
+  min-height: 44px;
+  color: var(--blue);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+#studentCorrectionRequests .student-request-rules p {
+  margin: 0 0 6px;
+  font-size: 0.67rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+#studentCorrectionRequests .student-request-form-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+}
+#studentCorrectionRequests .student-request-form-actions button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px;
+  font-size: 0.72rem;
+}
+#studentCorrectionRequests .student-correction-card {
+  padding: 16px;
+  border-radius: 15px;
+}
+#studentCorrectionRequests .student-correction-heading {
+  gap: 10px;
+  align-items: start;
+}
+#studentCorrectionRequests .student-correction-heading h4 {
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+#studentCorrectionRequests .student-correction-heading p,
+#studentCorrectionRequests .student-correction-card small {
+  font-size: 0.65rem;
+  line-height: 1.6;
+}
+#studentCorrectionRequests .student-correction-sections {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+#studentCorrectionRequests .student-correction-section {
+  padding-top: 12px;
+}
+#studentCorrectionRequests .student-correction-section h5 {
+  display: none;
+}
+#studentCorrectionRequests .student-correction-kind {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.7rem;
+}
+#studentCorrectionRequests .student-correction-section .correction-request-reason {
+  margin: 7px 0 10px;
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+#studentCorrectionRequests .student-correction-outcome summary {
+  min-height: 34px;
+  color: var(--blue);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+#studentCorrectionRequests details.student-correction-outcome {
+  display: block;
+  border-left: 0;
+  border-top: 1px solid var(--line);
+  padding-left: 0;
+}
+@media (max-width: 640px) {
+  #studentAttendanceSummary .student-summary-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (pointer: coarse) {
+  #studentAttendanceSummary .student-summary-filters input,
+  #studentAttendanceSummary .student-summary-filters select,
+  #studentCorrectionRequests select,
+  #studentCorrectionRequests textarea {
+    font-size: 16px;
+  }
+}

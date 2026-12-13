@@ -202,11 +202,17 @@ export class StudentDashboard {
           this.window.navigator?.onLine !== false
         ),
       }),
-      onTabChange: () => this.correctionRequests?.onStudentView?.(),
+      onTabChange: (name) => {
+        this.correctionRequests?.onStudentView?.();
+        if (name === 'requests')
+          void this.initializeCorrectionRequests().catch(() => {
+            showDashboardToast('Requests unavailable', 'Reload the page and try again.');
+          });
+      },
       requestCorrection: async (eventId, kind) => {
         try {
           await this.initializeCorrectionRequests();
-          if (this.scope.initialized) this.correctionRequests?.focusSession(eventId, kind);
+          if (this.scope.initialized) this.correctionRequests?.openStudentForm(eventId, kind);
         } catch {
           showDashboardToast('Request unavailable', 'Reload the page and try again.');
         }
@@ -265,6 +271,7 @@ export class StudentDashboard {
     )
       return;
     this.correctionRequests = new CorrectionRequestsController({
+      onStudentSummary: () => this.studentSummary?.selectTab('summary'),
       root: this.document.querySelector('#studentCorrectionRequests'),
       db,
       user: currentUser,

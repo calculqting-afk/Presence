@@ -1,4 +1,9 @@
 {
+  "1.9.8": [
+    "Compact attendance summary with clearer filters, totals and recorded check-in/out rows.",
+    "Correction requests have separate list and form screens, saved drafts and expandable admin decisions.",
+    "Existing counts, correction rules, attendance, notifications and account access remain supported."
+  ],
   "1.9.7": [
     "My Attendances uses compact recorded IN/OUT rows with arrival shown once and the schedule always visible.",
     "During appears only when enabled; older incomplete records no longer show an ongoing duration after closure.",
