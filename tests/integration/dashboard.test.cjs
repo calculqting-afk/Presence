@@ -834,6 +834,86 @@ test('event form pairs each attendance opening with its cutoff', () => {
   ]);
 });
 
+test('compact dashboard keeps summary counts and separates nonzero review and unverified notices without reads', async () => {
+  let requests = 0;
+  const shared = birthdayOnboardingShared({
+    currentUser: { uid: 'student' },
+    getDocsFromServer: async () => {
+      requests++;
+      throw Error('Unexpected dashboard read');
+    },
+    getDocFromServer: async () => {
+      requests++;
+      throw Error('Unexpected dashboard read');
+    },
+  });
+  const { StudentDashboard } = await isolatedModule(
+    'assets/js/student/StudentDashboard.js',
+    shared,
+    fakeBrowser()
+  );
+  const nodes = new Map();
+  const result = {
+    attendedIds: new Set(),
+    attendedCount: 5,
+    absences: Array(6).fill({}),
+    presentDays: 4,
+    review: [{}, {}],
+    unverified: [],
+  };
+  const dashboard = {
+    view: 'dashboard',
+    studentProfile: {},
+    events: [],
+    attendance: [],
+    attendanceConfirmed: true,
+    document: {
+      querySelector(selector) {
+        if (!nodes.has(selector))
+          nodes.set(selector, { hidden: true, textContent: '', setAttribute() {} });
+        return nodes.get(selector);
+      },
+    },
+    summaryService: { summarize: () => result },
+    currentEventsForStudent: () => [{}, {}],
+  };
+  StudentDashboard.prototype.renderAttendanceSummary.call(dashboard);
+  assert.equal(nodes.get('#eventsAttendedCount').textContent, 5);
+  assert.equal(nodes.get('#currentEventsCount').textContent, 2);
+  assert.equal(nodes.get('#absenceCount').textContent, 6);
+  assert.equal(nodes.get('#daysPresentCount').textContent, 4);
+  assert.equal(nodes.get('#absenceMeta').textContent, '6 confirmed absences');
+  assert.equal(nodes.get('#attendanceAttention').hidden, false);
+  assert.equal(nodes.get('#attendanceAttentionMeta').textContent, '2 checkouts need review');
+  result.review = [{}];
+  result.unverified = [{}];
+  StudentDashboard.prototype.renderAttendanceSummary.call(dashboard);
+  assert.equal(
+    nodes.get('#attendanceAttentionMeta').textContent,
+    '1 checkout needs review · 1 historical event unverified'
+  );
+  result.review = [];
+  result.unverified = [{}, {}];
+  StudentDashboard.prototype.renderAttendanceSummary.call(dashboard);
+  assert.equal(nodes.get('#attendanceAttentionMeta').textContent, '2 historical events unverified');
+  result.unverified = [];
+  result.attendedCount = 0;
+  result.absences = [];
+  result.presentDays = 0;
+  dashboard.currentEventsForStudent = () => [];
+  StudentDashboard.prototype.renderAttendanceSummary.call(dashboard);
+  assert.equal(nodes.get('#attendanceAttention').hidden, true);
+  assert.equal(nodes.get('#attendanceAttentionMeta').textContent, '');
+  for (const id of [
+    'eventsAttendedCount',
+    'currentEventsCount',
+    'absenceCount',
+    'daysPresentCount',
+  ])
+    assert.equal(nodes.get('#' + id).textContent, 0);
+  assert.equal(requests, 0);
+});
+
 test('student dashboard exposes a current-events card that opens the events view', () => {
   const html = fs.readFileSync(path.join(root, 'pages/student-dashboard.html'), 'utf8');
   const source = fs.readFileSync(path.join(root, 'assets/js/student/StudentDashboard.js'), 'utf8');

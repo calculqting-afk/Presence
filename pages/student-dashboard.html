@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="../assets/css/dashboard.css?v=20261110-request-cards">
   <link rel="stylesheet" href="../assets/css/student-attendance-summary.css?v=20261213-compact">
   <link rel="stylesheet" href="../assets/css/student-attendance-cards.css?v=20261212-compact">
+  <link rel="stylesheet" href="../assets/css/student-history-schedule.css?v=20261213-schedule">
+  <link rel="stylesheet" href="../assets/css/student-dashboard-overview.css?v=20261213-compact">
   <link rel="stylesheet" href="../assets/css/event-participants.css?v=20261212-inline">
   <link rel="stylesheet" href="../assets/css/attendance-qr.css?v=2">
   <link rel="stylesheet" href="../assets/css/theme-toggle.css?v=20261010-shared-theme">
@@ -80,7 +82,7 @@
           </div>
         </div>
         <aside class="attendance-alert-banner" id="attendanceAlertBanner" role="status" aria-live="polite" hidden><span data-alert-message></span><button class="link-button" type="button" data-go-view="events">Open Events</button></aside>
-        <section class="view-section" data-section="dashboard">
+        <section class="view-section student-dashboard-overview" data-section="dashboard">
           <div class="welcome-card">
             <div class="welcome-copy"><p class="eyebrow" data-dashboard-greeting>Good morning</p><h2 data-dashboard-greeting-title>Good morning, Student.</h2><p data-dashboard-greeting-message>Start the day prepared and stay on top of attendance.</p></div>
             <div class="welcome-actions">
@@ -89,14 +91,15 @@
             </div>
           </div>
           <div class="stats-grid student-stats">
-            <button class="stat-card stat-card-button" type="button" data-go-view="events" aria-label="View current events"><div class="stat-top"><span class="stat-label">Current events</span><span class="stat-icon orange">◇</span></div><div class="stat-value" id="currentEventsCount">0</div><div class="stat-meta" id="currentEventsMeta">No current events</div><span class="stat-card-link">View events <span aria-hidden="true">→</span></span></button>
-            <button class="stat-card stat-card-button" type="button" data-go-view="attendances" aria-label="View attendance records"><div class="stat-top"><span class="stat-label">Events attended</span><span class="stat-icon">◇</span></div><div class="stat-value" id="eventsAttendedCount">0</div><div class="stat-meta" id="eventsAttendedMeta">No attendance recorded yet</div><span class="stat-card-link">View details <span aria-hidden="true">→</span></span></button>
-            <button class="stat-card stat-card-button" id="absenceSummaryCard" type="button" aria-label="View absence details"><div class="stat-top"><span class="stat-label">Absences</span><span class="stat-icon red">−</span></div><div class="stat-value" id="absenceCount">0</div><div class="stat-meta" id="absenceMeta">No missed events</div><span class="stat-card-link">View details <span aria-hidden="true">→</span></span></button>
-            <article class="stat-card"><div class="stat-top"><span class="stat-label">Days present</span><span class="stat-icon green">✓</span></div><div class="stat-value" id="daysPresentCount">0</div><div class="stat-meta" id="daysPresentMeta">Based on attended events</div></article>
+            <button class="stat-card stat-card-button" type="button" data-go-view="events" aria-label="View current events"><div class="stat-top"><span class="stat-label">Current events</span><span class="stat-icon" aria-hidden="true">◇</span></div><div class="stat-value" id="currentEventsCount">0</div><div class="student-stat-footer"><span class="stat-meta" id="currentEventsMeta">No current events</span><span class="student-stat-arrow" aria-hidden="true">↗</span></div></button>
+            <button class="stat-card stat-card-button" type="button" data-go-view="attendances" aria-label="View attendance records"><div class="stat-top"><span class="stat-label">Attendance records</span><span class="stat-icon" aria-hidden="true">✓</span></div><div class="stat-value" id="eventsAttendedCount">0</div><div class="student-stat-footer"><span class="stat-meta" id="eventsAttendedMeta">No attendance recorded yet</span><span class="student-stat-arrow" aria-hidden="true">↗</span></div></button>
+            <button class="stat-card stat-card-button" id="absenceSummaryCard" type="button" aria-label="View absence details"><div class="stat-top"><span class="stat-label">Absences</span><span class="stat-icon" aria-hidden="true">−</span></div><div class="stat-value" id="absenceCount">0</div><div class="student-stat-footer"><span class="stat-meta" id="absenceMeta">No confirmed absences</span><span class="student-stat-arrow" aria-hidden="true">↗</span></div></button>
+            <article class="stat-card"><div class="stat-top"><span class="stat-label">Days present</span><span class="stat-icon" aria-hidden="true">✓</span></div><div class="stat-value" id="daysPresentCount">0</div><div class="student-stat-footer"><span class="stat-meta" id="daysPresentMeta">Based on attended events</span></div></article>
           </div>
+          <button class="student-dashboard-attention" id="attendanceAttention" type="button" data-go-view="history" hidden><span class="student-attention-icon" aria-hidden="true">!</span><span class="student-attention-copy"><strong>Needs attention</strong><span id="attendanceAttentionMeta"></span></span><span aria-hidden="true">›</span></button>
           <div class="dashboard-grid single">
-            <article class="panel">
-              <div class="panel-head"><div><h3>Upcoming events</h3><p>Published by your administrator</p></div><button class="link-button" type="button" data-go-view="events">View events</button></div>
+            <article class="panel student-upcoming-panel">
+              <div class="panel-head"><h3>Upcoming events</h3><button class="link-button" type="button" data-go-view="events">View events <span aria-hidden="true">→</span></button></div>
               <div id="studentEventTimeline"><div class="empty-state">No events have been published yet.</div></div>
             </article>
           </div>
