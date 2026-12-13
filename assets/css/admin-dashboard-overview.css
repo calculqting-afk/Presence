@@ -1,0 +1,346 @@
+/* Admin overview presentation only; existing controllers own all metrics and actions. */
+.admin-dashboard-overview [hidden] {
+  display: none !important;
+}
+.admin-dashboard-overview .admin-dashboard-review:not(:has(button:not([hidden]))),
+.admin-dashboard-overview .admin-dashboard-shortcuts:not(:has(button:not([hidden]))) {
+  display: none;
+}
+.admin-dashboard-overview .welcome-card {
+  gap: 20px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  color: var(--ink);
+  background: var(--surface, var(--white));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: none;
+  overflow: visible;
+}
+.admin-dashboard-overview .welcome-card::after {
+  display: none;
+}
+.admin-dashboard-overview .welcome-card h2 {
+  font-size: 1.2rem;
+  margin: 0 0 5px;
+  letter-spacing: -0.035em;
+}
+.admin-dashboard-overview .welcome-card p {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+.admin-dashboard-overview .welcome-card .eyebrow {
+  display: none;
+}
+.admin-dashboard-overview .welcome-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: auto;
+}
+.admin-dashboard-overview .welcome-card .primary-button {
+  background: var(--blue-dark);
+  color: var(--white);
+  font-size: 0.72rem;
+}
+.admin-dashboard-overview .welcome-mascot[data-presence-mascot] {
+  width: 48px;
+}
+.admin-dashboard-overview .mascot-hello,
+.admin-dashboard-overview .welcome-mascot .presence-mascot {
+  width: 48px;
+  height: 48px;
+}
+.admin-dashboard-overview .mascot-hello:focus-visible {
+  outline-color: var(--blue);
+}
+.admin-dashboard-overview .welcome-card .mascot-bubble {
+  position: absolute;
+  z-index: 5;
+  top: 60px;
+  right: 0;
+  width: min(250px, 65vw);
+  border-color: var(--line);
+  background: var(--surface, var(--white));
+  color: var(--ink);
+  font-size: 0.72rem;
+}
+.admin-dashboard-overview .mascot-bubble::before {
+  left: auto;
+  right: 20px;
+  background: var(--surface, var(--white));
+  border-color: var(--line);
+}
+.admin-dashboard-overview .stats-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.admin-dashboard-overview .stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 13px;
+  box-shadow: none;
+}
+.admin-dashboard-overview .stat-card:hover {
+  transform: none;
+}
+.admin-dashboard-overview .stat-top {
+  gap: 8px;
+  margin: 0;
+  align-items: flex-start;
+}
+.admin-dashboard-overview .stat-label {
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+.admin-dashboard-overview .stat-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.admin-dashboard-overview .stat-value {
+  font-size: 1.8rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.admin-dashboard-overview .stat-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.65rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.admin-dashboard-overview .stat-card-link {
+  margin-top: auto;
+  padding-top: 3px;
+  font-size: 0.65rem;
+  gap: 8px;
+}
+.admin-dashboard-overview .admin-dashboard-review {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 9px 16px;
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, var(--white));
+}
+.admin-dashboard-overview .admin-dashboard-review > strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.73rem;
+}
+.admin-dashboard-overview .admin-dashboard-review > strong span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.admin-dashboard-overview .admin-dashboard-review > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 20px;
+  margin-left: auto;
+}
+.admin-dashboard-overview .link-button {
+  min-height: 44px;
+  padding: 4px 0;
+  font-size: 0.68rem;
+}
+.admin-dashboard-overview .dashboard-grid {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.admin-dashboard-overview .panel {
+  min-width: 0;
+  padding: 18px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.admin-dashboard-overview .panel-head {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.admin-dashboard-overview .panel-head h3 {
+  font-size: 0.85rem;
+}
+.admin-dashboard-overview .panel-head p {
+  font-size: 0.67rem;
+}
+.admin-dashboard-overview .admin-dashboard-side {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.admin-dashboard-overview .timeline-item {
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 13px 0;
+  min-width: 0;
+}
+.admin-dashboard-overview .timeline-main {
+  min-width: 0;
+  flex: 1 1 130px;
+  overflow-wrap: anywhere;
+}
+.admin-dashboard-overview .admin-dashboard-analytics-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+.admin-dashboard-overview .ring-wrap {
+  flex: 0 0 100px;
+}
+.admin-dashboard-overview .progress-ring {
+  width: 100px;
+  height: 100px;
+  margin: 0;
+}
+.admin-dashboard-overview .progress-ring::before {
+  width: 78px;
+  height: 78px;
+}
+.admin-dashboard-overview .progress-value {
+  top: 50px;
+  width: 78px;
+}
+.admin-dashboard-overview .progress-value strong {
+  font-size: 1.2rem;
+}
+.admin-dashboard-overview .progress-value small {
+  font-size: 0.62rem;
+}
+.admin-dashboard-overview .attendance-legend {
+  display: grid;
+  gap: 9px;
+}
+.admin-dashboard-overview #retryDashboardAttendance:not([hidden]) {
+  margin-top: 14px;
+  width: 100%;
+}
+.admin-dashboard-overview .admin-dashboard-shortcut-list {
+  display: grid;
+}
+.admin-dashboard-overview .admin-dashboard-shortcut-list button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.admin-dashboard-overview .admin-dashboard-shortcut-list button + button {
+  border-top: 1px solid var(--line);
+}
+.admin-dashboard-overview .admin-shortcut-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-radius: 9px;
+}
+.admin-dashboard-overview .admin-dashboard-shortcut-list strong {
+  display: block;
+  font-size: 0.73rem;
+}
+.admin-dashboard-overview .admin-dashboard-shortcut-list small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.65rem;
+  margin-top: 3px;
+}
+.admin-dashboard-overview .admin-dashboard-shortcut-list button > span:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.admin-dashboard-overview .live-attendance-panel {
+  margin-top: 18px;
+}
+.admin-dashboard-overview .empty-state {
+  padding: 16px 0;
+  font-size: 0.73rem;
+}
+:root[data-theme='dark'] .admin-dashboard-overview .welcome-card {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: none;
+}
+:root[data-theme='dark'] .admin-dashboard-overview .welcome-card .primary-button {
+  background: var(--blue-dark);
+  color: var(--white);
+}
+@media (max-width: 1100px) {
+  .admin-dashboard-overview .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dashboard-overview .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-dashboard-overview .admin-dashboard-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+@media (max-width: 700px) {
+  .admin-dashboard-overview .welcome-card {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    padding: 17px;
+  }
+  .admin-dashboard-overview .welcome-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .admin-dashboard-overview .welcome-card .primary-button {
+    width: auto;
+  }
+  .admin-dashboard-overview .admin-dashboard-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-dashboard-overview .admin-dashboard-review > div {
+    margin-left: 0;
+    width: 100%;
+  }
+  .admin-dashboard-overview .stat-card {
+    padding: 14px;
+  }
+  .admin-dashboard-overview .stat-top {
+    min-height: 2.8em;
+    font-size: 0.7rem;
+  }
+  .admin-dashboard-overview .timeline-item {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .admin-dashboard-overview .timeline-item > .badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
