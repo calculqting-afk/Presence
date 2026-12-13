@@ -11,6 +11,90 @@ const options = {
   formatDate: (date) => date,
   formatWindow: (event) => `${event.timeIn} – ${event.timeOut}`,
 };
+
+test('history shows each session schedule separately from saved attendance', async () => {
+  const { StudentHistoryPresenter: Presenter } =
+    await import('../../assets/js/controllers/students/StudentHistoryPresenter.js');
+  const html = Presenter.render(
+    [
+      { event: { ...morning, checkInCutoff: '08:00', checkOutCutoff: '11:30' }, status: 'Absent' },
+      {
+        event: { ...afternoon, checkInCutoff: '14:30', checkOutCutoff: '17:45' },
+        status: 'Absent',
+      },
+    ],
+    options
+  );
+  const sessions = html.split('<section class="history-session">').slice(1);
+  assert.equal(sessions.length, 2);
+  for (const [index, times] of [
+    ['7:00 AM', '8:00 AM', '11:00 AM', '11:30 AM'],
+    ['1:00 PM', '2:30 PM', '5:00 PM', '5:45 PM'],
+  ].entries()) {
+    assert.match(sessions[index], /Attendance schedule/);
+    assert.match(sessions[index], /Philippine time/);
+    assert.match(sessions[index], /<h5>Check-in<\/h5>/);
+    assert.match(sessions[index], /<h5>Check-out<\/h5>/);
+    assert.match(sessions[index], /Late after/);
+    for (const time of times) assert.ok(sessions[index].includes(time), time);
+    assert.match(sessions[index], /Not recorded/);
+  }
+  assert.doesNotMatch(html, /<span>Time<\/span>|<details|<summary/);
+});
+
+test('history schedule shows During only when explicitly enabled', async () => {
+  const { StudentHistoryPresenter: Presenter } =
+    await import('../../assets/js/controllers/students/StudentHistoryPresenter.js');
+  const checkpoint = {
+    opensAt: new Date('2026-10-23T08:00:00+08:00'),
+    closesAt: new Date('2026-10-23T08:10:00+08:00'),
+  };
+  for (const enabled of [true, false, undefined]) {
+    const html = Presenter.render(
+      [{ event: { ...morning, duringAttendance: { ...checkpoint, enabled } }, status: 'Absent' }],
+      options
+    );
+    if (enabled === true) {
+      assert.match(html, /During window/);
+      assert.match(html, /8:00 AM.*8:10 AM/);
+    } else assert.doesNotMatch(html, /During window|data-history-step="during"/);
+  }
+});
+
+test('history schedule handles legacy defaults, timestamp-only schedules and unknown times', async () => {
+  const { StudentHistoryPresenter: Presenter } =
+    await import('../../assets/js/controllers/students/StudentHistoryPresenter.js');
+  const render = (event) => Presenter.render([{ event, status: 'Absent' }], options);
+  assert.match(render({ ...morning, date: '' }), /11:15 AM/);
+  const stamp = (clock) => new Date(`2026-10-23T${clock}:00+08:00`);
+  const html = render({
+    ...afternoon,
+    timeIn: '',
+    timeOut: '',
+    openAt: stamp('13:00'),
+    checkInClosesAt: { toMillis: () => +stamp('14:30') },
+    closeAt: { seconds: +stamp('17:00') / 1000 },
+    checkOutClosesAt: stamp('17:45'),
+  });
+  for (const time of ['1:00 PM', '2:30 PM', '5:00 PM', '5:45 PM'])
+    assert.ok(html.includes(time), time);
+  const unknown = render({ id: 'unknown', timeIn: '<script>', timeOut: '99:99' });
+  assert.match(unknown, /Not set/);
+  assert.doesNotMatch(unknown, /Invalid Date|NaN|<script>/);
+});
+
+test('explicit legacy late cutoff timestamps take precedence over checkout opening clocks', async () => {
+  const { StudentHistoryPresenter: Presenter } =
+    await import('../../assets/js/controllers/students/StudentHistoryPresenter.js');
+  for (const field of ['checkInClosesAt', 'lateAfterAt']) {
+    const html = Presenter.render(
+      [{ event: { ...morning, [field]: new Date('2026-10-23T08:00:00+08:00') }, status: 'Absent' }],
+      options
+    );
+    assert.match(html, /<dt>Late after<\/dt><dd>8:00 AM<\/dd>/);
+    assert.match(html, /<dt>Opens<\/dt><dd>11:00 AM<\/dd>/);
+  }
+});
 const morning = {
   id: 'day',
   sessionGroupId: 'day',

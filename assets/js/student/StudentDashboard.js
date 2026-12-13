@@ -1228,7 +1228,22 @@ export class StudentDashboard {
       ? `${currentEvents.length} active or upcoming event${currentEvents.length === 1 ? '' : 's'}`
       : 'No active or upcoming events';
     dashboard.document.querySelector('#absenceMeta').textContent =
-      `${absences.length} confirmed absences · ${result.unverified.length} historical events unverified · ${result.review.length} checkouts need review`;
+      `${absences.length} confirmed absence${absences.length === 1 ? '' : 's'}`;
+    const attention = dashboard.document.querySelector('#attendanceAttention');
+    const attentionMeta = dashboard.document.querySelector('#attendanceAttentionMeta');
+    if (attention && attentionMeta) {
+      const messages = [];
+      if (result.review.length)
+        messages.push(
+          `${result.review.length} checkout${result.review.length === 1 ? ' needs' : 's need'} review`
+        );
+      if (result.unverified.length)
+        messages.push(
+          `${result.unverified.length} historical event${result.unverified.length === 1 ? '' : 's'} unverified`
+        );
+      attentionMeta.textContent = messages.join(' · ');
+      attention.hidden = !messages.length;
+    }
     dashboard.document
       .querySelector('#absenceSummaryCard')
       .setAttribute(
@@ -1265,7 +1280,6 @@ export class StudentDashboard {
     history.innerHTML = StudentHistoryPresenter.render(records, {
       escapeHtml,
       formatDate: formatEventDate,
-      formatWindow: formatTimeWindow,
     });
   }
   renderMyAttendances() {
