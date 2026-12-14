@@ -26,10 +26,10 @@ export class StudentHistoryPresenter {
           .map((event) => {
             const sessionStatus = byId.get(event.id).label,
               label = AttendanceViews.label(event);
-            return `<section class="history-session"><div class="history-session-heading"><h4>${e(label)}</h4><span class="badge ${byId.get(event.id).color}">${e(sessionStatus)}</span></div>${this.steps(byId.get(event.id), e)}${this.schedule(event, e)}<div class="event-detail-boxes"><div><span>Location</span><strong>${e(event.location || 'Not specified')}</strong></div><div class="history-detail-full"><span>Audience</span><strong>${e(AbsenceCardsPresenter.audience(event))}</strong></div></div><div class="history-card-actions"><button class="small-button danger" type="button" data-dismiss-history="${e(event.id)}" aria-label="Remove ${e(label)} session from history">Remove ${e(label)} from history</button></div></section>`;
+            return `<section class="history-session"><div class="history-session-heading"><h4>${e(label)}</h4>${sessions.length > 1 ? `<span class="badge ${byId.get(event.id).color}">${e(sessionStatus)}</span>` : ''}</div>${this.steps(byId.get(event.id), e)}${this.schedule(event, e)}<dl class="history-session-facts"><div><dt>Location</dt><dd>${e(event.location || 'Not specified')}</dd></div><div><dt>Audience</dt><dd>${e(AbsenceCardsPresenter.audience(event))}</dd></div></dl><div class="history-card-actions"><button class="small-button danger" type="button" data-dismiss-history="${e(event.id)}" aria-label="Remove ${e(label)} session from history">Remove ${e(label)} from history</button></div></section>`;
           })
           .join('');
-        return `<article class="history-event-card grouped-history-card"><div class="history-card-top"><span class="event-type-badge">${e(first.type || 'School Event')}</span><span class="badge ${color}">${e(status)}</span></div><h3>${e(AttendanceViews.title(first))}</h3><p>${e(first.description || first.notes || 'No description provided.')}</p><div class="event-detail-boxes"><div class="history-detail-full"><span>Date</span><strong>${e(formatDate(first.date))}</strong></div></div>${details}</article>`;
+        return `<article class="history-event-card grouped-history-card"><div class="history-card-top"><span class="event-type-badge">${e(first.type || 'School Event')}</span><span class="badge ${color}">${e(status)}</span></div><h3>${e(AttendanceViews.title(first))}</h3><p>${e(first.description || first.notes || 'No description provided.')}</p><p class="history-event-date"><span>Date</span><strong>${e(formatDate(first.date))}</strong></p>${details}</article>`;
       })
       .join('');
   }
@@ -67,12 +67,19 @@ export class StudentHistoryPresenter {
       savedLateCutoff === 'Not set'
         ? this.scheduleTime(event.checkInCutoff || event.timeOut, event.closeAt)
         : savedLateCutoff;
-    const row = (label, value) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`;
+    const row = (label, opens, cutoff, cutoffLabel, className = '') =>
+      `<tr${className ? ` class="${className}"` : ''}><th scope="row">${label}</th><td>${e(opens)}</td><td><strong>${e(cutoff)}</strong><span>${cutoffLabel}</span></td></tr>`;
     const during =
       event.duringAttendance?.enabled === true
-        ? `<div class="history-schedule-during"><span>During window</span><strong>${e(this.scheduleTime('', event.duringAttendance.opensAt))} – ${e(this.scheduleTime('', event.duringAttendance.closesAt))}</strong></div>`
+        ? row(
+            'During window',
+            this.scheduleTime('', event.duringAttendance.opensAt),
+            this.scheduleTime('', event.duringAttendance.closesAt),
+            'Closes',
+            'history-schedule-during'
+          )
         : '';
-    return `<section class="history-attendance-schedule" aria-label="Attendance schedule"><div class="history-schedule-heading"><h4>Attendance schedule</h4><span>Philippine time</span></div><div class="history-schedule-windows"><section><h5>Check-in</h5><dl>${row('Opens', this.scheduleTime(event.timeIn, event.openAt))}${row('Late after', lateCutoff)}</dl></section><section><h5>Check-out</h5><dl>${row('Opens', this.scheduleTime(event.timeOut, event.closeAt))}${row('Closes', this.scheduleTime(event.checkOutCutoff, closing))}</dl></section></div>${during}</section>`;
+    return `<section class="history-attendance-schedule" aria-label="Attendance schedule"><div class="history-schedule-heading"><h4>Attendance schedule</h4><span>Philippine time</span></div><table class="history-schedule-table"><thead><tr><th scope="col">Requirement</th><th scope="col">Opens</th><th scope="col">Cutoff</th></tr></thead><tbody>${row('Check-in', this.scheduleTime(event.timeIn, event.openAt), lateCutoff, 'Late after')}${during}${row('Check-out', this.scheduleTime(event.timeOut, event.closeAt), this.scheduleTime(event.checkOutCutoff, closing), 'Closes')}</tbody></table></section>`;
   }
   static steps(result, e) {
     const rows = result.steps

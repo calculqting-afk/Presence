@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="../assets/css/admin-navigation.css?v=20261214-more">
   <link rel="stylesheet" href="../assets/css/admin-event-compact.css?v=20261214-cards">
   <link rel="stylesheet" href="../assets/css/admin-attendance-compact.css?v=20261214-records">
+  <link rel="stylesheet" href="../assets/css/admin-suite-compact.css?v=20261214-suite">
 </head>
 <body data-dashboard="admin" data-dashboard-loading data-policy-enabled data-device-session-enabled>
   <div class="app-shell">
@@ -143,7 +144,7 @@
           <article class="panel live-attendance-panel"><div class="panel-head"><div><h3>Live attendance</h3><p>Students checking in and out right now.</p></div><button class="link-button" type="button" data-go-view="attendance-line">View attendance line</button></div><div class="attendance-line" id="adminDashboardAttendanceLine"><div class="empty-state">No attendance activity yet.</div></div></article>
         </section>
 
-        <section class="view-section" data-section="activity-history" hidden>
+        <section class="view-section admin-suite-view" data-section="activity-history" hidden>
           <div class="section-head"><div><p class="eyebrow">Super Admin</p><h2>Admin Activity History</h2><p>Review who changed what, when, and why.</p></div></div>
           <article class="panel" id="adminActivityHistory">
             <form class="activity-history-filters">
@@ -211,24 +212,24 @@
           <div class="admin-event-card-grid" id="pastEventList"><div class="empty-state panel">No past events yet.</div></div>
         </section>
 
-        <section class="view-section" data-section="add-student" hidden>
+        <section class="view-section admin-suite-view" data-section="add-student" hidden>
           <div class="section-head"><div><p class="eyebrow">Student registration</p><h2 id="studentPageTitle">Add Student</h2><p>Register the information that will appear in the student profile.</p></div></div>
           <article class="panel">
             <div class="panel-head"><div><h3 id="studentFormTitle">Student information</h3><p>All identity and login details are entered by the administrator.</p></div></div>
             <form id="studentForm">
               <input id="originalStudentId" type="hidden">
               <div class="form-grid">
-                <div class="field"><label for="managedLastName">Last name</label><input id="managedLastName" required></div>
+                <h4 class="admin-suite-form-heading">Personal information</h4><div class="field"><label for="managedLastName">Last name</label><input id="managedLastName" required></div>
                 <div class="field"><label for="managedFirstName">First name</label><input id="managedFirstName" required></div>
                 <div class="field"><label for="managedMiddleName">Middle name</label><input id="managedMiddleName"></div>
                 <div class="field"><label for="managedBirthday">Birthday</label><input id="managedBirthday" type="date" required></div>
                 <div class="field"><label for="managedGender">Gender</label><select id="managedGender"><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select></div>
           <div class="hometown-field" data-hometown-picker><label id="managedHometownLabel">Hometown</label><button id="managedHometown" type="button" class="hometown-open" data-hometown-open aria-haspopup="dialog" aria-expanded="false" aria-labelledby="managedHometownLabel managedHometownValue"><span aria-hidden="true">⌖</span><span id="managedHometownValue" data-hometown-value>Select region, city and barangay</span><span aria-hidden="true">›</span></button><input type="hidden" id="managedHometownBarangay" data-hometown-key="hometownBarangay"><input type="hidden" id="managedHometownCity" data-hometown-key="hometownCity"><input type="hidden" id="managedHometownProvince" data-hometown-key="hometownProvince"></div>
-                <div class="field"><label for="managedStudentId">Student ID number</label><input id="managedStudentId" required pattern="[A-Za-z0-9._-]+" title="Use only letters, numbers, periods, underscores, or dashes" placeholder="e.g. 25100-1"></div>
+                <h4 class="admin-suite-form-heading">Academic information</h4><div class="field"><label for="managedStudentId">Student ID number</label><input id="managedStudentId" required pattern="[A-Za-z0-9._-]+" title="Use only letters, numbers, periods, underscores, or dashes" placeholder="e.g. 25100-1"></div>
                 <div class="field"><label for="managedSection">Section</label><select id="managedSection" required><option value="" selected disabled>Select a section</option><option value="1A">1A</option><option value="1B">1B</option><option value="2A">2A</option><option value="2B">2B</option><option value="3A">3A</option><option value="3B">3B</option><option value="4A">4A</option><option value="4B">4B</option></select></div>
                 <div class="field"><label for="managedCourse">Course</label><select id="managedCourse" required><option value="" selected disabled>Select a course</option><option value="BS Info Tech">BS Info Tech</option><option value="BSA">BSA</option><option value="BSFI">BSFI</option><option value="BSMB">BSMB</option></select></div>
                 <div class="field"><label for="managedPassword">Temporary birthday password</label><input id="managedPassword" type="text" readonly autocomplete="off" placeholder="Choose a birthday first" aria-describedby="managedPasswordHelp"><small id="managedPasswordHelp">Birthday in MMDDYYYY format (January 2, 2005 → 01022005). The student must choose a new password on first login.</small></div>
-                <div class="field"><label for="managedEmail">Email address</label><input id="managedEmail" type="email"></div>
+                <h4 class="admin-suite-form-heading">Contact information</h4><div class="field"><label for="managedEmail">Email address</label><input id="managedEmail" type="email"></div>
                 <div class="field"><label for="managedPhone">Phone number</label><input id="managedPhone" type="tel" maxlength="11" inputmode="numeric" pattern="[0-9]*" title="Use up to 11 digits"></div>
               </div>
               <div class="form-actions"><button class="outline-button" type="button" data-go-back>← Back</button><button class="outline-button" id="cancelStudentForm" type="button">Reset form</button><button class="primary-button" id="studentSubmitButton" type="submit">Add student</button></div>
@@ -236,13 +237,13 @@
           </article>
         </section>
 
-        <section class="view-section" data-section="modify-students" hidden>
+        <section class="view-section admin-suite-view" data-section="modify-students" hidden>
           <div class="section-head"><div><p class="eyebrow">Student directory</p><h2>Modify Students</h2><p>Edit records and monitor live student status.</p></div><div class="button-row mobile-sticky-actions"><button class="outline-button" id="refreshStudentStatus" type="button">↻ Refresh status</button><button class="primary-button" type="button" data-go-view="add-student">＋ Add student</button></div></div>
           <div id="adminStudentDetail" class="admin-student-detail" hidden></div>
-          <article class="panel"><div class="table-toolbar student-directory-toolbar"><div class="search-wrap"><span class="search-icon">⌕</span><input class="search-input" id="studentSearch" type="search" placeholder="Search name, ID, email, course, or section" aria-label="Search students"></div><span class="count-label" id="studentResultCount">0 students shown</span></div><div class="student-filter-row" aria-label="Student filters"><select id="studentCourseFilter" aria-label="Filter by course"><option value="all">All courses</option></select><details id="studentSectionFilter" class="student-section-picker"><summary aria-label="Filter by sections"><span data-section-filter-label>All sections</span></summary><div class="student-section-popover"><div class="student-section-tools"><button type="button" class="link-button" data-section-action="all">Select all</button><button type="button" class="link-button" data-section-action="clear">Clear</button></div><div data-section-options role="group" aria-label="Sections"></div><small>No selection shows all sections.</small></div></details><select id="studentFaceFilter" aria-label="Filter by face registration"><option value="all">All face statuses</option><option value="registered">Face registered</option><option value="not-registered">Face not registered</option></select><select id="studentAccountFilter" aria-label="Filter by account status"><option value="all">All account statuses</option><option value="active">Active accounts</option><option value="inactive">Inactive accounts</option></select><select id="studentAttendanceFilter" aria-label="Filter by today's attendance"><option value="all">All attendance</option><option value="present">Present today</option><option value="absent">Not checked in today</option></select><select id="studentFineFilter" aria-label="Filter by community service"><option value="all">All service statuses</option><option value="pending">Pending community service</option><option value="clear">No pending service</option></select><select id="studentSort" aria-label="Sort students"><option value="name">Name A–Z</option><option value="id">Student ID</option><option value="newest">Newest registered</option><option value="activity">Recently active</option></select><button class="link-button" id="clearStudentFilters" type="button">Clear filters</button></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Course / Section</th><th>Face / live status</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody id="studentTableBody"><tr><td colspan="6"><div class="empty-state">No student profiles have been registered yet.</div></td></tr></tbody></table></div><div class="student-mobile-cards" id="studentMobileCards"></div><div class="student-pagination" id="studentPagination" hidden><span class="count-label" id="studentPageInfo"></span><div class="button-row"><button class="outline-button" id="previousStudentPage" type="button">← Previous</button><button class="outline-button" id="nextStudentPage" type="button">Next →</button></div></div></article>
+          <article class="panel"><div class="table-toolbar student-directory-toolbar"><div class="search-wrap"><span class="search-icon">⌕</span><input class="search-input" id="studentSearch" type="search" placeholder="Search name, ID, email, course, or section" aria-label="Search students"></div><span class="count-label" id="studentResultCount">0 students shown</span></div><details class="admin-suite-filter-group"><summary>Filters &amp; sorting</summary><div class="student-filter-row" aria-label="Student filters"><select id="studentCourseFilter" aria-label="Filter by course"><option value="all">All courses</option></select><details id="studentSectionFilter" class="student-section-picker"><summary aria-label="Filter by sections"><span data-section-filter-label>All sections</span></summary><div class="student-section-popover"><div class="student-section-tools"><button type="button" class="link-button" data-section-action="all">Select all</button><button type="button" class="link-button" data-section-action="clear">Clear</button></div><div data-section-options role="group" aria-label="Sections"></div><small>No selection shows all sections.</small></div></details><select id="studentFaceFilter" aria-label="Filter by face registration"><option value="all">All face statuses</option><option value="registered">Face registered</option><option value="not-registered">Face not registered</option></select><select id="studentAccountFilter" aria-label="Filter by account status"><option value="all">All account statuses</option><option value="active">Active accounts</option><option value="inactive">Inactive accounts</option></select><select id="studentAttendanceFilter" aria-label="Filter by today's attendance"><option value="all">All attendance</option><option value="present">Present today</option><option value="absent">Not checked in today</option></select><select id="studentFineFilter" aria-label="Filter by community service"><option value="all">All service statuses</option><option value="pending">Pending community service</option><option value="clear">No pending service</option></select><select id="studentSort" aria-label="Sort students"><option value="name">Name A–Z</option><option value="id">Student ID</option><option value="newest">Newest registered</option><option value="activity">Recently active</option></select><button class="link-button" id="clearStudentFilters" type="button">Clear filters</button></div></details><div class="table-wrap"><table><thead><tr><th>Student</th><th>Course / Section</th><th>Face / live status</th><th>Email</th><th>Role</th><th>Actions</th></tr></thead><tbody id="studentTableBody"><tr><td colspan="6"><div class="empty-state">No student profiles have been registered yet.</div></td></tr></tbody></table></div><div class="student-mobile-cards" id="studentMobileCards"></div><div class="student-pagination" id="studentPagination" hidden><span class="count-label" id="studentPageInfo"></span><div class="button-row"><button class="outline-button" id="previousStudentPage" type="button">← Previous</button><button class="outline-button" id="nextStudentPage" type="button">Next →</button></div></div></article>
         </section>
 
-        <section class="view-section" data-section="assign-fine" hidden>
+        <section class="view-section admin-suite-view" data-section="assign-fine" hidden>
           <div class="section-head"><div><p class="eyebrow">Attendance accountability</p><h2>Assign Fine</h2><p>Record a missed attendance requirement and the community-service hours to complete.</p></div><button class="outline-button" type="button" data-go-view="assigned-fines">View assigned fines</button></div>
           <article class="panel fine-assignment-panel">
             <div class="panel-head"><div><h3 id="fineFormTitle">Assign a fine</h3><p>Only administrators can issue or modify fines.</p></div></div>
@@ -291,26 +292,26 @@
           </article>
         </section>
 
-        <section class="view-section" data-section="assigned-fines" hidden>
+        <section class="view-section admin-suite-view" data-section="assigned-fines" hidden>
           <div class="section-head"><div><p class="eyebrow">Fine records</p><h2>Assigned Fines</h2><p>Search, filter, modify, and remove student community-service requirements.</p></div><button class="primary-button" type="button" data-go-view="assign-fine">＋ Assign fine</button></div>
           <article class="panel"><div class="table-toolbar fine-toolbar"><div class="search-wrap"><span class="search-icon">⌕</span><input class="search-input" id="fineSearch" type="search" placeholder="Search student, ID, event, reason, or history" aria-label="Search fines"></div><div class="fine-filter-row"><input id="fineDateFilter" type="date" aria-label="Filter fines by date"><select id="fineStatusFilter" aria-label="Filter fines by status"><option value="all">All statuses</option><option value="Pending">Pending</option><option value="Completed">Completed</option></select><select id="fineSort" aria-label="Sort fines"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="student">Student name</option><option value="duration">Longest duration</option></select><span class="count-label" id="fineResultCount">0 fines shown</span></div></div><div class="fine-list-scroll"><div class="fine-record-grid" id="adminFineList"><div class="empty-state">No fines have been assigned.</div></div></div></article>
         </section>
 
-        <section class="view-section" data-section="account-approvals" hidden>
+        <section class="view-section admin-suite-view" data-section="account-approvals" hidden>
           <div class="section-head"><div><p class="eyebrow">Student access</p><h2>Account Approvals</h2><p>Review new student accounts before they can sign in.</p></div><span class="badge orange" id="accountApprovalCount">0 pending</span></div>
           <article class="panel"><div class="panel-head"><div><h3>Pending registrations</h3><p>Approval activates the account. Declined students can correct their details and resubmit.</p></div></div><div class="approval-list" id="accountApprovalList"><div class="empty-state">Loading registration requests…</div></div></article>
         </section>
 
-        <section class="view-section" data-section="correction-requests" hidden>
+        <section class="view-section admin-suite-view" data-section="correction-requests" hidden>
           <div class="section-head"><div><p class="eyebrow">Attendance review</p><h2>Correction Requests</h2><p>Review student reasons and save verified, audited decisions.</p></div></div>
           <article class="panel correction-requests-panel" id="adminCorrectionRequests"><p>Loading correction requests…</p></article>
         </section>
-        <section class="view-section" data-section="profile" hidden>
+        <section class="view-section admin-suite-view" data-section="profile" hidden>
           <nav class="policy-profile-links" aria-label="Privacy and terms"><a href="privacy-policy.html" target="_blank" rel="noopener">Privacy Policy</a><a href="terms-and-conditions.html" target="_blank" rel="noopener">Terms and Conditions</a></nav>
           <div class="section-head"><div><p class="eyebrow">Administrator account</p><h2>Profile</h2><p>Update your information and see changes immediately.</p></div><span class="badge green">Active</span></div>
           <article class="panel">
             <div class="panel-head"><div><h3>Profile information</h3><p>Your administrator email remains fixed for account security.</p></div></div>
-            <form id="adminProfileForm">
+            <div class="admin-profile-identity"><span class="admin-profile-avatar"><span data-admin-initials>AD</span><img data-admin-photo alt="Administrator profile photo" hidden></span><div><h3 data-admin-name>School Admin</h3><span class="badge blue">Super Admin</span></div></div><dl class="admin-profile-facts"><div class="admin-profile-email"><dt>Administrator email</dt><dd data-admin-profile-value="email">Not provided</dd></div><div><dt>Birthday</dt><dd data-admin-profile-value="birthday">Not provided</dd></div><div><dt>Phone</dt><dd data-admin-profile-value="phone">Not provided</dd></div></dl><details class="admin-profile-editor"><summary>Edit profile</summary><form id="adminProfileForm">
               <div class="form-grid">
                 <div class="field full profile-photo-field"><label for="adminProfilePhoto">Profile picture</label><div class="profile-photo-control"><span class="profile-photo-preview" id="adminProfilePhotoPreview"><span id="adminProfilePhotoPreviewInitials">AD</span><img id="adminProfilePhotoPreviewImage" alt="Selected administrator profile preview" hidden></span><div><input id="adminProfilePhoto" type="file" accept="image/jpeg,image/png,image/webp"><small>Choose a photo from your device. It will be cropped and resized automatically.</small><button class="link-button" id="removeAdminProfilePhoto" type="button">Remove photo</button></div></div></div>
                 <div class="field"><label for="adminDisplayName">Full name</label><input id="adminDisplayName" required autocomplete="name" placeholder="School Admin"></div>
@@ -319,12 +320,12 @@
                 <div class="field"><label for="adminProfilePhone">Phone number</label><input id="adminProfilePhone" type="tel" maxlength="11" inputmode="numeric" pattern="[0-9]*" title="Use up to 11 digits"></div>
               </div>
               <div class="form-actions"><button class="outline-button" type="button" data-go-back>← Back</button><button class="primary-button" type="submit">Save profile</button></div>
-            </form>
+            </form></details>
           </article>
-          <article class="panel data-cleanup-panel" data-super-admin-only>
+          <article class="panel data-cleanup-panel" data-super-admin-only><details><summary>Data management · Super Admin only</summary>
             <div class="panel-head"><div><h3>Reset operational data</h3><p>Permanently remove selected event, attendance, and fine records. Accounts and profile settings are kept.</p></div><span class="badge orange">Super Admin only</span></div>
             <button class="small-button danger modal-danger-button" id="openDataCleanup" type="button">Reset operational data</button>
-          </article>
+          </details></article>
         </section>
       </div>
     </main>

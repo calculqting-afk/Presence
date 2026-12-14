@@ -144,6 +144,34 @@ test('one pending-only live listener updates navigation while approvals are open
   assert.equal(f.button['aria-label'], 'Account Approvals');
 });
 
+test('compact approval details preserve registration values and decision permissions without more reads', async () => {
+  const f = await fixture();
+  f.instance.initialize();
+  f.snapshot([
+    {
+      status: 'pending',
+      firstName: '<Sample>',
+      lastName: 'Student',
+      accountId: 'DEMO-001',
+      course: 'BS Info Tech',
+      section: '2A',
+      birthday: '2007-06-12',
+      gender: 'Male',
+    },
+  ]);
+  assert.match(f.list.innerHTML, /&lt;Sample&gt;/);
+  assert.match(f.list.innerHTML, /DEMO-001/);
+  assert.match(f.list.innerHTML, /BS Info Tech/);
+  assert.match(f.list.innerHTML, /2007-06-12/);
+  assert.match(f.list.innerHTML, /View only/);
+  assert.doesNotMatch(f.list.innerHTML, /data-registration-decision/);
+  f.instance.canApprove = () => true;
+  f.instance.render();
+  assert.match(f.list.innerHTML, /data-registration-decision="approve"/);
+  assert.match(f.list.innerHTML, /data-registration-decision="decline"/);
+  assert.equal(f.reads, 1);
+});
+
 test('badge caps display, sorts pending requests, clears stale counts on errors and ignores disposed callbacks', async () => {
   const f = await fixture();
   f.instance.initialize();

@@ -1,4 +1,9 @@
 {
+  "1.9.13": [
+    "Consistent compact layouts across all eight admin areas, including student management, requests, fines and surveys.",
+    "Tighter Event History, Profile and Attendance Summary spacing with clear schedules and existing actions retained.",
+    "Preserves calculations, permissions, attendance records, existing accounts and the in-app updater."
+  ],
   "1.9.12": [
     "Compact admin navigation with a More menu, event cards and course/section selectors.",
     "Clearer Attendance Line rows and export previews, with During shown only when enabled.",

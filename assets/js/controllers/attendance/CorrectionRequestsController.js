@@ -63,9 +63,9 @@ export class CorrectionRequestsController {
     if (this.initialized || !this.root) return;
     this.initialized = true;
     const e = this.escapeHtml;
-    this.root.innerHTML = `${this.admin ? '<h3>Review correction requests</h3><p>Requests do not change attendance until an admin saves a verified correction. Existing fines are reviewed separately.</p>' : ''}${
+    this.root.innerHTML = `${this.admin ? '<p class="admin-suite-notice">Requests do not change attendance until an admin saves a verified correction. Existing fines are reviewed separately.</p>' : ''}${
       this.admin
-        ? `<form data-request-id-form class="correction-request-id-search"><label class="field">Search all requests by Student ID<input type="search" name="studentId" data-request-id placeholder="Enter complete Student ID" maxlength="100"></label><button class="primary-button" type="submit" data-request-id-submit>Search Student ID</button></form><div class="correction-request-filters"><label class="field request-search-field">Search loaded requests<input type="search" data-request-search placeholder="Name, ID or email in loaded results"></label><label class="field">Section in loaded requests<select data-request-section><option value="">All sections</option></select></label><label class="field">Status<select data-request-filter><option value="pending">Pending</option><option value="all">All requests</option><option value="approved">Approved</option><option value="declined">Declined</option></select></label><button class="outline-button" type="button" data-clear-request-filters>Clear</button></div>`
+        ? `<form data-request-id-form class="correction-request-id-search"><label class="field">Search all requests by Student ID<input type="search" name="studentId" data-request-id placeholder="Enter complete Student ID" maxlength="100"></label><button class="primary-button" type="submit" data-request-id-submit>Search Student ID</button></form><details class="admin-suite-filter-group"><summary>Filter loaded requests</summary><div class="correction-request-filters"><label class="field request-search-field">Search loaded requests<input type="search" data-request-search placeholder="Name, ID or email in loaded results"></label><label class="field">Section in loaded requests<select data-request-section><option value="">All sections</option></select></label><label class="field">Status<select data-request-filter><option value="pending">Pending</option><option value="all">All requests</option><option value="approved">Approved</option><option value="declined">Declined</option></select></label><button class="outline-button" type="button" data-clear-request-filters>Clear</button></div></details>`
         : this.studentWorkspace(e)
     }${this.admin ? '<p data-request-sync role="status">Loading requests…</p><div data-request-list></div><div class="correction-request-pages"><p data-request-loaded></p><button class="outline-button" type="button" data-request-refresh>Refresh</button><button class="primary-button" type="button" data-request-more hidden>Load more</button></div>' : ''}`;
     this.onSubmit = (event) => {
@@ -311,7 +311,15 @@ export class CorrectionRequestsController {
         .map((item) => {
           const event = this.events().find((event) => event.id === item.eventId);
           const student = this.students().find((student) => student.uid === item.studentUid);
-          const time = (value) => value?.toDate?.()?.toLocaleString() || 'Time unavailable';
+          const time = (value) =>
+            value?.toDate?.()?.toLocaleString('en-PH', {
+              timeZone: 'Asia/Manila',
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            }) || 'Time unavailable';
           const person = student
             ? [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ')
             : item.studentUid;
