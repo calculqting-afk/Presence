@@ -8,8 +8,8 @@ android {
         applicationId "io.github.calculatingafk.presence"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 74
-        versionName "1.9.13"
+        versionCode 75
+        versionName "1.9.14"
         buildConfigField "boolean", "DISTRIBUTION_UPDATES", "false"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

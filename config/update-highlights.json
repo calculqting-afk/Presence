@@ -1,4 +1,9 @@
 {
+  "1.9.14": [
+    "Compact student welcome card keeps the original interactive mascot and View events action.",
+    "Automatic welcome and occasional mascot effects on both dashboards pause in the background and respect reduced motion.",
+    "Keeps existing accounts, attendance, permissions and updater with no added database reads."
+  ],
   "1.9.13": [
     "Consistent compact layouts across all eight admin areas, including student management, requests, fines and surveys.",
     "Tighter Event History, Profile and Attendance Summary spacing with clear schedules and existing actions retained.",

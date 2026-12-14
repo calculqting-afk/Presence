@@ -40,6 +40,17 @@
 [data-mascot-effect="bounce"] .presence-mascot { animation: mascot-hop .8s ease-in-out 2; }
 [data-mascot-effect="bounce"] .mascot-sprite { background-position: 50% 0; animation: none; }
 [data-mascot-effect="wiggle"] .presence-mascot { animation: mascot-wiggle .75s ease-in-out 2; }
+[data-mascot-effect="twirl"] .presence-mascot { animation: mascot-twirl 1s ease-in-out 2; }
+[data-mascot-effect="peek"] .presence-mascot { animation: mascot-peek 1s ease-in-out 2; }
+[data-mascot-effect="heartbeat"] .presence-mascot { animation: mascot-heartbeat 1s ease-in-out 2; }
+[data-mascot-effect="celebrate"] .presence-mascot { animation: mascot-celebrate 1s ease-in-out 2; }
+/* Play uses a smile, not the checkmark reserved for confirmed saves. */
+:is([data-mascot-effect="heartbeat"], [data-mascot-effect="celebrate"]) .mascot-sprite { background-position: 50% 0; animation: none; }
+[data-mascot-paused], [data-mascot-paused] * { animation-play-state: paused !important; }
+@keyframes mascot-twirl { 0% { transform: rotate(0); } 80%, 100% { transform: rotate(360deg); } }
+@keyframes mascot-peek { 0%, 100% { transform: translateX(0) rotate(0); } 25% { transform: translateX(-5px) rotate(-10deg); } 75% { transform: translateX(5px) rotate(10deg); } }
+@keyframes mascot-heartbeat { 0%, 40%, 100% { transform: scale(1); } 15% { transform: scale(1.12); } 30% { transform: scale(1.08); } }
+@keyframes mascot-celebrate { 0%, 50%, 100% { transform: translateY(0); } 25% { transform: translateY(-9px) rotate(-8deg); } 75% { transform: translateY(-9px) rotate(8deg); } }
 @keyframes mascot-bubble-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes mascot-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
 @keyframes mascot-charm { 0% { opacity: 0; transform: translate(-50%, 0) scale(.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--charm-x), var(--charm-y)) scale(1.05); } }

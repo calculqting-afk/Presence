@@ -2,6 +2,7 @@ import { AttendanceViews } from '../attendance/AttendanceViews.js';
 import { EventAudiencePolicy } from '../events/EventAudiencePolicy.js';
 
 const states = new Set(['idle', 'welcome', 'checking', 'success', 'attention', 'goodbye']);
+const playfulEffects = ['wave', 'bounce', 'wiggle', 'twirl', 'peek', 'heartbeat', 'celebrate'];
 
 // This is friendly schedule guidance only; taking attendance still uses Events.
 export function mascotEventMessage(
@@ -73,7 +74,7 @@ export function refreshMascotContext(document) {
   if (Event) document.dispatchEvent(new Event('presence:mascot-context'));
 }
 
-// One dashboard owner, one reaction timer. All listeners are removed at teardown.
+// One dashboard owner with bounded reaction/idle timers, all removed at teardown.
 export class PresenceMascotController {
   constructor({
     document = globalThis.document,
@@ -87,6 +88,7 @@ export class PresenceMascotController {
     this.onReaction = (event) => this.react(event.detail?.state, event.detail?.onlyIfChecking);
     this.onTap = () => this.tap();
     this.onContext = () => this.refreshContext();
+    this.onVisibility = () => this.syncAutomatic();
     this.announced = new Set();
   }
   initialize() {
@@ -100,12 +102,19 @@ export class PresenceMascotController {
     this.button?.addEventListener('click', this.onTap);
     this.document.addEventListener?.('presence:mascot', this.onReaction);
     this.document.addEventListener?.('presence:mascot-context', this.onContext);
+    this.window = this.document.defaultView;
+    this.motion = this.window?.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.motion?.addEventListener?.('change', this.onVisibility);
+    this.document.addEventListener?.('visibilitychange', this.onVisibility);
+    this.window?.addEventListener?.('presence:viewchange', this.onVisibility);
+    this.syncAutomatic();
     return this;
   }
   visible() {
     return this.button && !this.document.hidden && !this.button.closest('[hidden], [inert]');
   }
   refreshContext() {
+    this.syncAutomatic();
     const message = mascotEventMessage(this.getContext(), this.now());
     if (this.contextKey && this.contextKey !== message.key) this.hideBubble();
     this.contextKey = message.key;
@@ -143,13 +152,52 @@ export class PresenceMascotController {
     if (this.state && !['idle', 'welcome', 'goodbye'].includes(this.state)) return;
     // A playful bounce never uses the confirmed-attendance checkmark pose.
     this.react('idle');
-    const effects = ['wave', 'bounce', 'wiggle'];
-    this.button.dataset.mascotEffect =
-      effects[Math.min(2, Math.floor(this.random() * effects.length))];
+    this.play();
     const message = mascotEventMessage(this.getContext(), this.now());
     if (message.key) this.announced.add(message.key);
     this.speak(message.text);
+  }
+  play() {
+    this.button.dataset.mascotEffect =
+      playfulEffects[
+        Math.min(playfulEffects.length - 1, Math.floor(this.random() * playfulEffects.length))
+      ];
     this.playTimer = this.schedule(() => this.clearPlay());
+  }
+  syncAutomatic() {
+    const visible = Boolean(this.visible());
+    for (const mascot of this.mascots || []) {
+      if (visible) delete mascot.dataset.mascotPaused;
+      else mascot.dataset.mascotPaused = 'true';
+    }
+    if (!visible || this.motion?.matches) {
+      this.autoActive = false;
+      if (this.autoTimer != null) this.cancel(this.autoTimer);
+      this.autoTimer = null;
+      this.clearPlay();
+      if (!visible) this.hideBubble();
+      return;
+    }
+    if (this.autoActive) return;
+    this.autoActive = true;
+    if (!this.state || this.state === 'idle') this.react('welcome');
+    this.scheduleAutomatic();
+  }
+  scheduleAutomatic() {
+    if (!this.autoActive || this.autoTimer != null) return;
+    this.autoTimer = this.schedule(
+      () => {
+        this.autoTimer = null;
+        if (!this.visible() || this.motion?.matches) {
+          this.syncAutomatic();
+          return;
+        }
+        // Cosmetic effects never interrupt actual saving, checking or confirmed results.
+        if ((!this.state || this.state === 'idle') && this.playTimer == null) this.play();
+        this.scheduleAutomatic();
+      },
+      20000 + Math.floor(this.random() * 10001)
+    );
   }
   clearPlay() {
     if (this.playTimer != null) this.cancel(this.playTimer);
@@ -167,6 +215,12 @@ export class PresenceMascotController {
       this.timer = this.schedule(() => this.react('idle'));
   }
   dispose() {
+    this.autoActive = false;
+    if (this.autoTimer != null) this.cancel(this.autoTimer);
+    this.autoTimer = null;
+    this.motion?.removeEventListener?.('change', this.onVisibility);
+    this.document.removeEventListener?.('visibilitychange', this.onVisibility);
+    this.window?.removeEventListener?.('presence:viewchange', this.onVisibility);
     if (this.timer != null) this.cancel(this.timer);
     this.timer = null;
     this.document.removeEventListener?.('presence:mascot', this.onReaction);

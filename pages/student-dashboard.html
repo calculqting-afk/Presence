@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="../assets/css/student-attendance-summary.css?v=20261213-compact">
   <link rel="stylesheet" href="../assets/css/student-attendance-cards.css?v=20261212-compact">
   <link rel="stylesheet" href="../assets/css/student-history-schedule.css?v=20261213-schedule">
-  <link rel="stylesheet" href="../assets/css/student-dashboard-overview.css?v=20261213-compact">
+  <link rel="stylesheet" href="../assets/css/student-dashboard-overview.css?v=20261214-welcome">
   <link rel="stylesheet" href="../assets/css/event-participants.css?v=20261212-inline">
   <link rel="stylesheet" href="../assets/css/attendance-qr.css?v=2">
   <link rel="stylesheet" href="../assets/css/theme-toggle.css?v=20261010-shared-theme">
@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="../assets/css/survey.css?v=20261011-survey-archive">
   <link rel="stylesheet" href="../assets/css/hometown-picker.css?v=20261101">
   <link rel="stylesheet" href="../assets/css/legal.css?v=20261101">
-  <link rel="stylesheet" href="../assets/css/mascot.css?v=20261102">
+  <link rel="stylesheet" href="../assets/css/mascot.css?v=20261214-auto">
   <link rel="preconnect" href="https://presence-admin-api.mikhailovna2007.workers.dev" crossorigin>
   <link rel="stylesheet" href="../assets/css/face-enrollment.css?v=20261130-matching-selfie">
 </head>
@@ -102,12 +102,10 @@
           </div>
         </section>
         <section class="view-section student-dashboard-overview" data-section="dashboard">
-          <div class="welcome-card">
-            <div class="welcome-copy"><p class="eyebrow" data-dashboard-greeting>Good morning</p><h2 data-dashboard-greeting-title>Good morning, Student.</h2><p data-dashboard-greeting-message>Start the day prepared and stay on top of attendance.</p></div>
-            <div class="welcome-actions">
+          <div class="welcome-card student-welcome-compact">
+            <div class="welcome-copy"><h2 data-dashboard-greeting-title>Good morning, Student.</h2><p>Ready for your next event?</p></div>
               <div class="welcome-mascot" data-presence-mascot><button class="mascot-hello" data-mascot-hello type="button" aria-label="Say hello to the Presence mascot"><span class="presence-mascot" data-mascot-state="idle" aria-hidden="true"><span class="mascot-sprite"></span><span class="mascot-dots"><i></i><i></i><i></i></span></span><span class="mascot-charms" aria-hidden="true"><i>✦</i><i>♡</i><i>✧</i></span></button><p class="mascot-bubble" data-mascot-bubble role="status" aria-live="polite" aria-atomic="true" hidden></p></div>
-              <button class="primary-button" type="button" data-go-view="events"><span>◇</span> View events</button>
-            </div>
+            <div class="student-welcome-footer"><span>Your attendance, at a glance.</span><button class="primary-button" type="button" data-go-view="events"><span>◇</span> View events</button></div>
           </div>
           <div class="stats-grid student-stats">
             <button class="stat-card stat-card-button" type="button" data-go-view="events" aria-label="View current events"><div class="stat-top"><span class="stat-label">Current events</span><span class="stat-icon" aria-hidden="true">◇</span></div><div class="stat-value" id="currentEventsCount">0</div><div class="student-stat-footer"><span class="stat-meta" id="currentEventsMeta">No current events</span><span class="student-stat-arrow" aria-hidden="true">↗</span></div></button>

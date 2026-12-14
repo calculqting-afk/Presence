@@ -122,7 +122,7 @@ test('tap reactions are bounded, safe, keyboard-ready and yield to real progress
     },
     getContext: () => context,
     now: () => +new Date('2026-11-02T14:00:00+08:00'),
-    random: () => 0.5,
+    random: () => 0.2,
     schedule: (fn, delay) => {
       timers.set(++sequence, { fn, delay });
       return sequence;
@@ -206,4 +206,139 @@ test('busy cleanup cannot erase a confirmed mascot result and reactions clean up
   assert.equal(mascotStateForFeedback('Checkout recorded', { attendanceSuccess: true }), 'success');
   assert.equal(mascotStateForFeedback('Logged out successfully'), 'goodbye');
   assert.doesNotMatch(mascotMarkup('<img onerror=alert(1)>'), /onerror/);
+});
+
+async function automaticMascotFixture({ reduced = false, hidden = false, away = false } = {}) {
+  const { PresenceMascotController } =
+    await import('../../assets/js/controllers/ui/PresenceMascotController.js');
+  const timers = new Map(),
+    listeners = new Map();
+  let sequence = 0;
+  const listen = (prefix) => ({
+    addEventListener: (name, fn) => listeners.set(`${prefix}:${name}`, fn),
+    removeEventListener: (name) => listeners.delete(`${prefix}:${name}`),
+  });
+  const motion = { matches: reduced, ...listen('motion') };
+  const mascot = { dataset: {} };
+  const button = { dataset: {}, closest: () => (away ? {} : null), ...listen('button') };
+  const bubble = { hidden: true, textContent: '' };
+  const document = {
+    hidden,
+    defaultView: { matchMedia: () => motion, ...listen('window') },
+    querySelectorAll: () => [mascot],
+    querySelector: (selector) => (selector === '[data-mascot-hello]' ? button : bubble),
+    ...listen('document'),
+  };
+  const controller = new PresenceMascotController({
+    document,
+    random: () => 0.2,
+    schedule: (fn, delay = 2200) => {
+      timers.set(++sequence, { fn, delay });
+      return sequence;
+    },
+    cancel: (id) => timers.delete(id),
+  }).initialize();
+  function run(id) {
+    const task = timers.get(id);
+    assert.ok(task);
+    timers.delete(id);
+    task.fn();
+  }
+  return {
+    controller,
+    document,
+    motion,
+    mascot,
+    button,
+    bubble,
+    timers,
+    listeners,
+    run,
+    navigate(value) {
+      away = value;
+      listeners.get('window:presence:viewchange')();
+    },
+  };
+}
+
+test('automatic welcome and occasional play reuse loaded context and yield to real feedback', async () => {
+  const f = await automaticMascotFixture();
+  assert.equal(f.mascot.dataset.mascotState, 'welcome');
+  assert.ok(f.timers.get(f.controller.autoTimer).delay >= 20000);
+  assert.ok(f.timers.get(f.controller.autoTimer).delay <= 30000);
+  f.run(f.controller.timer);
+  f.run(f.controller.autoTimer);
+  assert.equal(f.button.dataset.mascotEffect, 'bounce');
+  assert.equal(f.bubble.hidden, true, 'automatic play does not repeatedly announce speech');
+  f.controller.react('checking');
+  assert.equal(f.button.dataset.mascotEffect, undefined);
+  f.run(f.controller.autoTimer);
+  assert.equal(f.mascot.dataset.mascotState, 'checking');
+  assert.equal(f.button.dataset.mascotEffect, undefined);
+  f.controller.react('success');
+  f.run(f.controller.autoTimer);
+  assert.equal(f.mascot.dataset.mascotState, 'success');
+  assert.equal(f.button.dataset.mascotEffect, undefined);
+  f.controller.dispose();
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.listeners.size, 0);
+});
+
+test('automatic effects stop off Dashboard and in background, then resume with one timer', async () => {
+  const f = await automaticMascotFixture();
+  f.run(f.controller.timer);
+  f.run(f.controller.autoTimer);
+  f.controller.speak('Hello');
+  f.navigate(true);
+  assert.equal(f.controller.autoTimer, null);
+  assert.equal(f.button.dataset.mascotEffect, undefined);
+  assert.equal(f.mascot.dataset.mascotPaused, 'true');
+  assert.equal(f.bubble.hidden, true);
+  f.navigate(false);
+  const timer = f.controller.autoTimer;
+  f.controller.refreshContext();
+  f.controller.refreshContext();
+  assert.equal(f.controller.autoTimer, timer, 'context refresh must not add timers');
+  f.document.hidden = true;
+  f.listeners.get('document:visibilitychange')();
+  assert.equal(f.controller.autoTimer, null);
+  f.document.hidden = false;
+  f.listeners.get('document:visibilitychange')();
+  assert.ok(f.controller.autoTimer != null);
+  assert.equal(f.mascot.dataset.mascotPaused, undefined);
+  f.controller.dispose();
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.listeners.size, 0);
+});
+
+test('reduced motion disables automatic timers while tap speech and confirmed feedback work', async () => {
+  const f = await automaticMascotFixture({ reduced: true });
+  assert.equal(f.timers.size, 0);
+  f.controller.tap();
+  assert.equal(f.bubble.hidden, false);
+  f.controller.react('success');
+  assert.equal(f.mascot.dataset.mascotState, 'success');
+  f.motion.matches = false;
+  f.listeners.get('motion:change')();
+  assert.equal(f.mascot.dataset.mascotState, 'success');
+  assert.ok(f.controller.autoTimer != null);
+  f.motion.matches = true;
+  f.listeners.get('motion:change')();
+  assert.equal(f.controller.autoTimer, null);
+  f.controller.dispose();
+  assert.equal(f.timers.size, 0);
+});
+
+test('all playful effects preserve the idle state and never claim confirmed attendance', async () => {
+  const f = await automaticMascotFixture();
+  const effects = ['wave', 'bounce', 'wiggle', 'twirl', 'peek', 'heartbeat', 'celebrate'];
+  for (const [index, effect] of effects.entries()) {
+    f.controller.random = () => (index + 0.1) / effects.length;
+    f.controller.tap();
+    assert.equal(f.button.dataset.mascotEffect, effect);
+    assert.equal(f.mascot.dataset.mascotState, 'idle');
+    assert.doesNotMatch(f.bubble.textContent, /recorded|completed|checked in/);
+    f.run(f.controller.playTimer);
+  }
+  f.controller.dispose();
 });
