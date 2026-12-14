@@ -1,0 +1,262 @@
+/* Admin event presentation only. Shared schedule/eligibility policies keep their behavior. */
+.admin-event-card-compact .event-accent {
+  height: 4px;
+}
+.admin-event-card-compact .event-body {
+  padding: 20px;
+}
+.admin-event-card-compact .event-card-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.admin-event-card-compact .event-type-badge,
+.admin-event-card-compact .event-card-kicker .badge {
+  padding: 5px 10px;
+  font-size: 0.65rem;
+}
+.admin-event-card.admin-event-card-compact .event-body h3 {
+  margin: 14px 0 5px;
+  font-size: 1.05rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.admin-event-card-compact .admin-event-card-date {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+.admin-event-card-compact .event-description {
+  margin: 12px 0;
+  padding: 0 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.73rem;
+  line-height: 1.6;
+}
+.admin-event-card-compact .event-description > strong {
+  display: none;
+}
+.admin-event-card-compact .admin-event-timezone {
+  margin: 0 0 5px;
+  color: var(--muted);
+  font-size: 0.63rem;
+}
+.admin-event-card-compact .event-session-mode {
+  margin: 0 0 12px;
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+.admin-event-card-compact .event-session-title {
+  margin-bottom: 8px;
+  font-size: 0.8rem;
+}
+.admin-event-card-compact .event-session-title span {
+  padding: 3px 7px;
+  font-size: 0.62rem;
+}
+.admin-event-card-compact .event-schedule {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.admin-event-card-compact .event-schedule-group {
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface-soft, var(--sky));
+}
+.admin-event-card-compact .event-schedule-group h4 {
+  margin: 0 0 9px;
+  font-size: 0.74rem;
+}
+.admin-event-card-compact .event-schedule-group dl {
+  gap: 6px;
+}
+.admin-event-card-compact .event-schedule-group dl > div {
+  gap: 4px 8px;
+  font-size: 0.67rem;
+}
+.admin-event-card-compact .event-schedule-group dd {
+  white-space: nowrap;
+}
+.admin-event-card-compact .event-schedule:has(> :nth-child(3)) > :nth-child(2) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.admin-event-card-compact .event-schedule:has(> :nth-child(3)) > :nth-child(3) {
+  grid-column: 2;
+  grid-row: 1;
+}
+.admin-event-card-compact .event-schedule-location {
+  margin-top: 13px;
+  font-size: 0.72rem;
+}
+.admin-event-card-compact .event-participants {
+  gap: 6px;
+  margin-top: 12px;
+}
+.admin-event-card-compact .event-participants > strong {
+  font-size: 0.67rem;
+}
+.admin-event-card-compact .event-participants > p {
+  padding: 4px 8px;
+  font-size: 0.7rem;
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-color: transparent;
+}
+.admin-event-card-compact .admin-event-session-tools {
+  gap: 13px;
+  margin-top: 15px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.admin-event-card-compact .admin-session-actions .admin-event-card-actions {
+  display: grid;
+  width: 100%;
+  gap: 0;
+}
+.admin-event-card-compact .admin-event-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.admin-event-card-compact .admin-event-tools:empty {
+  display: none;
+}
+.admin-event-card-compact .admin-event-card-actions .outline-button,
+.admin-event-card-compact .admin-event-card-actions .small-button {
+  min-height: 40px;
+  padding: 8px 11px;
+  font-size: 0.67rem;
+  white-space: normal;
+}
+.admin-event-card-compact .admin-event-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.admin-event-card-compact .admin-event-tools:not(:empty) + .admin-event-edit-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.admin-event-card-compact .admin-event-edit-actions [data-edit-event] {
+  background: var(--blue-dark);
+  border-color: var(--blue-dark);
+  color: var(--white);
+}
+.admin-event-card-compact .admin-event-edit-actions [data-delete-event] {
+  background: transparent;
+  border: 0;
+  color: var(--red);
+}
+.admin-event-card-compact .admin-session-action-label {
+  font-size: 0.7rem;
+}
+:root[data-theme='dark'] .admin-event-card-compact .event-description {
+  background: transparent;
+  color: var(--muted);
+}
+#eventSectionChoices.event-audience-compact {
+  padding: 15px;
+}
+#eventSectionChoices.event-audience-compact .event-course-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+#eventSectionChoices.event-audience-compact .event-course-choices {
+  margin: 0;
+  padding: 0 13px;
+  background: var(--surface, var(--white));
+  border-radius: 12px;
+}
+#eventSectionChoices.event-audience-compact .event-course-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 53px;
+}
+#eventSectionChoices.event-audience-compact .event-course-heading > label {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.77rem;
+  font-weight: 600;
+}
+#eventSectionChoices.event-audience-compact .event-course-heading > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 55%;
+  padding: 6px 0 6px 8px;
+  color: var(--muted);
+  font-size: 0.67rem;
+  text-align: right;
+}
+#eventSectionChoices.event-audience-compact [data-event-course-summary] {
+  overflow-wrap: anywhere;
+}
+#eventSectionChoices.event-audience-compact [data-event-course-body] {
+  padding: 4px 0 13px;
+  border-top: 1px solid var(--line);
+}
+#eventSectionChoices.event-audience-compact .event-course-expand-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  transition: transform 0.15s ease;
+}
+#eventSectionChoices.event-audience-compact [aria-expanded='true'] .event-course-expand-icon {
+  transform: rotate(180deg);
+}
+#eventSectionChoices.event-audience-compact .event-all-sections {
+  margin: 0 0 5px;
+  font-size: 0.72rem;
+}
+#eventSectionChoices.event-audience-compact .event-audience-toolbar {
+  margin-bottom: 9px;
+}
+#eventSectionChoices.event-audience-compact .event-audience-toolbar > span {
+  font-size: 0.67rem;
+}
+#eventSectionChoices.event-audience-compact .event-audience-selection {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+#eventSectionChoices.event-audience-compact .event-audience-selection p {
+  font-size: 0.77rem;
+  overflow-wrap: anywhere;
+}
+#eventSectionChoices.event-audience-compact > small {
+  font-size: 0.67rem;
+  line-height: 1.6;
+}
+#eventSectionChoices.event-audience-compact [hidden] {
+  display: none !important;
+}
+@media (max-width: 380px) {
+  .admin-event-card-compact .event-body {
+    padding: 15px;
+  }
+  .admin-event-card-compact .event-schedule-group {
+    padding: 10px 8px;
+  }
+  #eventSectionChoices.event-audience-compact {
+    padding: 12px;
+  }
+  #eventSectionChoices.event-audience-compact .event-course-choices {
+    padding-inline: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #eventSectionChoices.event-audience-compact .event-course-expand-icon {
+    transition: none;
+  }
+}

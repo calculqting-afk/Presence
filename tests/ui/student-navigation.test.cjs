@@ -31,13 +31,11 @@ test('student mobile bar has five fixed destinations and More retains all second
   assert.equal((page.match(/id="studentFineWarning"/g) || []).length, 1);
 });
 
-test('More is a student display route without expanding action permissions', async () => {
+test('student More remains a display route without expanding action permissions', async () => {
   const { ROLE_VIEWS, ROLE_PERMISSIONS } =
     await import('../../assets/js/core/security/permissions.js');
   assert.ok(ROLE_VIEWS.student.includes('more'));
   assert.ok(Object.values(ROLE_PERMISSIONS.student).every((value) => value === false));
-  for (const role of ['super_admin', 'head_admin', 'attendance_admin', 'student_manager'])
-    assert.ok(!ROLE_VIEWS[role].includes('more'));
   const admin = fs.readFileSync(path.join(root, 'pages/admin-dashboard.html'), 'utf8');
   assert.doesNotMatch(admin, /student-mobile-nav|student-navigation\.css/);
 });

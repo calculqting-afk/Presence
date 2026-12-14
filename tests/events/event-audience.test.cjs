@@ -217,16 +217,30 @@ test('course editor preserves legacy audiences until confirmation and supports c
     checked: false,
     dataset: { eventAllSections: course },
   }));
+  const summaries = Policy.courses.map((course) => ({ dataset: { eventCourseSummary: course } }));
+  const bodies = Policy.courses.map((course) => ({
+    hidden: true,
+    dataset: { eventCourseBody: course },
+  }));
+  const toggles = Policy.courses.map((course) => ({
+    dataset: { eventToggleSections: course },
+    setAttribute(name, value) {
+      this[name] = value;
+    },
+  }));
   const lists = {
     '[data-event-course]': courseBoxes,
     '[data-event-section]': boxes,
     '[data-event-all-sections]': allSections,
+    '[data-event-course-summary]': summaries,
+    '[data-event-course-body]': bodies,
+    '[data-event-toggle-sections]': toggles,
   };
   const editor = new EventAudienceController({
     document: { querySelector: (id) => nodes[id], querySelectorAll: (id) => lists[id] || [] },
     scope: {
       listen: (node, type, callback) => {
-        if (node) node.change = callback;
+        if (node) node[type] = callback;
       },
     },
   });
@@ -234,25 +248,47 @@ test('course editor preserves legacy audiences until confirmation and supports c
   assert.equal(editor.readGroups(), undefined);
   assert.deepEqual(editor.read(), ['2A']);
   assert.equal(nodes['[data-event-audience-summary]'].textContent, 'Sections 2A');
+  assert.equal(bodies[0].hidden, false);
+  toggles[1].click();
+  assert.equal(bodies[1].hidden, false);
+  assert.equal(toggles[1]['aria-expanded'], 'true');
+  assert.equal(editor.confirmed, false, 'Expanding a course must not confirm a legacy assignment');
+  assert.equal(editor.readGroups(), undefined);
+  assert.deepEqual(editor.read(), ['2A']);
   for (const box of courseBoxes) {
     box.checked = box.value === 'BS Info Tech';
   }
   courseBoxes[0].change();
   assert.deepEqual(editor.readGroups(), { 'BS Info Tech': ['2A'] });
+  toggles[0].click();
+  assert.equal(bodies[0].hidden, true);
+  assert.deepEqual(
+    editor.readGroups(),
+    { 'BS Info Tech': ['2A'] },
+    'Collapsing retains selected sections'
+  );
   const second = boxes.find(
     (box) => box.dataset.eventCourseSection === 'BS Info Tech' && box.value === '2B'
   );
   second.checked = true;
   second.change();
   assert.deepEqual(editor.readGroups(), { 'BS Info Tech': ['2A', '2B'] });
+  assert.equal(summaries[0].textContent, '2A, 2B');
+  assert.equal(summaries[1].textContent, 'Not selected');
   assert.equal(boxes.find((box) => box.dataset.eventCourseSection === 'BSA').disabled, true);
   const all = allSections[0];
   all.checked = true;
   all.change();
   assert.equal(editor.readGroups()['BS Info Tech'].length, 8);
+  assert.equal(summaries[0].textContent, 'All sections');
   nodes['[data-event-all-courses]'].checked = true;
   nodes['[data-event-all-courses]'].change();
   assert.equal(Object.keys(editor.readGroups()).length, 4);
+  assert.deepEqual(
+    editor.readGroups().BSA,
+    ['2A'],
+    'All courses retains each course section selection'
+  );
   editor.set();
   assert.deepEqual(editor.readGroups(), {});
   assert.equal(editor.read().length, 8);

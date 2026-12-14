@@ -1,4 +1,9 @@
 {
+  "1.9.12": [
+    "Compact admin navigation with a More menu, event cards and course/section selectors.",
+    "Clearer Attendance Line rows and export previews, with During shown only when enabled.",
+    "Keeps existing counts, permissions, export behavior, accounts, attendance and in-app updates."
+  ],
   "1.9.11": [
     "Compact admin dashboard with smaller summary cards, a slimmer greeting and grouped shortcuts.",
     "Keeps existing counts, analytics, event timeline, live attendance, mascot and role-based access.",

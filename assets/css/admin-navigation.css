@@ -1,0 +1,206 @@
+/* Admin-only navigation. Existing role visibility and real page routes remain authoritative. */
+.admin-mobile-nav,
+.admin-nav-symbols,
+.admin-menu-back {
+  display: none;
+}
+.admin-mobile-nav [hidden],
+.admin-menu-page [hidden],
+.admin-menu-page[hidden],
+.admin-menu-back[hidden] {
+  display: none !important;
+}
+.admin-menu-page {
+  max-width: 640px;
+}
+.admin-menu-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.admin-menu-account .mini-avatar {
+  width: 44px;
+  height: 44px;
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+.admin-menu-account > div {
+  min-width: 0;
+}
+.admin-menu-account strong {
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.admin-menu-account small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.67rem;
+}
+.admin-menu-group + .admin-menu-group {
+  margin-top: 20px;
+}
+.admin-menu-group h2 {
+  margin: 0 0 9px 2px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.admin-menu-links {
+  padding: 0 15px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface, var(--white));
+}
+.admin-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 54px;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.admin-menu-item:not([hidden]) ~ .admin-menu-item:not([hidden]) {
+  border-top: 1px solid var(--line);
+}
+.admin-menu-icon {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  flex-shrink: 0;
+  color: var(--blue);
+  font-size: 1rem;
+}
+.admin-menu-item > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.admin-menu-item strong {
+  font-size: 0.76rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.admin-menu-item small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  line-height: 1.5;
+}
+.admin-menu-item > span:last-child {
+  color: var(--muted);
+}
+.admin-menu-logout,
+.admin-menu-logout .admin-menu-icon {
+  color: var(--red);
+}
+.admin-menu-count,
+.admin-mobile-pending {
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  min-height: 19px;
+  padding: 1px 4px;
+  border-radius: 12px;
+  background: var(--red-soft);
+  color: var(--ink);
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+@media (max-width: 820px) {
+  body[data-dashboard='admin'] {
+    padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  }
+  [data-dashboard='admin'] .sidebar {
+    display: none;
+  }
+  .admin-mobile-nav {
+    display: grid;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 9px 7px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: var(--surface, var(--white));
+  }
+  .admin-mobile-nav > button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 57px;
+    padding: 0 1px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.62rem;
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .admin-mobile-nav > button.active {
+    color: var(--blue);
+    font-weight: 600;
+  }
+  .admin-mobile-nav-icon {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 45px;
+    height: 30px;
+    border-radius: 10px;
+  }
+  .admin-mobile-nav > button.active .admin-mobile-nav-icon {
+    background: var(--blue-soft);
+  }
+  .admin-mobile-nav-icon svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .admin-mobile-pending {
+    position: absolute;
+    top: -4px;
+    right: -2px;
+  }
+  .admin-menu-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 4px 0;
+    margin-bottom: 12px;
+    border: 0;
+    background: transparent;
+    color: var(--blue);
+    font: inherit;
+    font-size: 0.72rem;
+    cursor: pointer;
+  }
+}
+@media (max-width: 350px) {
+  .admin-mobile-nav {
+    padding-inline: 3px;
+    gap: 0;
+  }
+}

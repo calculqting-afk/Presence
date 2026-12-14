@@ -1531,6 +1531,7 @@ test('workbook exports independent saved audiences despite conflicting Attendanc
     false,
     'Excel must not render course or section dropdowns'
   );
+  assert.equal(controller.previewHeading.hidden, true);
   const audienceNotes = controller.dialog.children
     .flatMap((node) => node.children)
     .flatMap((node) => node.children)
@@ -1543,6 +1544,7 @@ test('workbook exports independent saved audiences despite conflicting Attendanc
   receive({ kind: 'event', events: sessions, exists: true, verified: true });
   receive({ kind: 'attendance', records: [], verified: true });
   assert.equal(reads, 1, 'Audience display must reuse the existing verified session request');
+  assert.equal(controller.previewHeading.hidden, false);
   assert.equal(Boolean(controller.saveButton.disabled), false, controller.status.textContent);
   assert.deepEqual(
     controller.reports.map((report) => report.rows.map((row) => row.studentUid).sort()),
@@ -1568,5 +1570,8 @@ test('workbook exports independent saved audiences despite conflicting Attendanc
   for (const index of [0, 1, 3])
     assert.doesNotMatch(sheets[index], /Course assignment not confirmed/);
   for (const sheet of sheets) assert.doesNotMatch(sheet, /Course:|Section filter:/);
+  controller.invalidate();
+  assert.equal(controller.previewHeading.hidden, true);
+  assert.equal(controller.saveButton.disabled, true);
   controller.close();
 });

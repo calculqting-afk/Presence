@@ -1,5 +1,6 @@
 import { AttendanceViews } from '../attendance/AttendanceViews.js';
 import { EventAudiencePolicy } from '../events/EventAudiencePolicy.js';
+import { formatEventTime } from '../../core/dashboard/DashboardPresentation.js';
 
 // The selector never trusts paginated Attendance Line rows. Every selected real
 // session is independently verified through the existing report repository.
@@ -101,7 +102,11 @@ export class AttendanceWorkbookController {
         input.checked = initial.has(event.id);
         const caption = this.node('span', '', label);
         this.node('strong', AttendanceViews.label(event), caption);
-        this.node('small', `${event.timeIn || 'Time not set'} – ${event.timeOut || ''}`, caption);
+        this.node(
+          'small',
+          `${event.timeIn ? formatEventTime(event.timeIn) : 'Time not set'} – ${event.timeOut ? formatEventTime(event.timeOut) : ''} (PH)`,
+          caption
+        );
         const audience = this.node('p', this.audienceLabel(event), group);
         audience.className = 'workbook-session-audience';
         input.addEventListener('change', () => this.invalidate());
@@ -118,6 +123,9 @@ export class AttendanceWorkbookController {
     this.status.className = 'workbook-status';
     this.status.setAttribute('role', 'status');
     this.status.setAttribute('aria-live', 'polite');
+    this.previewHeading = this.node('h3', 'Workbook preview', dialog);
+    this.previewHeading.className = 'workbook-preview-heading';
+    this.previewHeading.hidden = true;
     this.previewList = this.node('ul', '', dialog);
     dialog.addEventListener('cancel', (event) => {
       event.preventDefault();
@@ -140,6 +148,7 @@ export class AttendanceWorkbookController {
     this.reports = null;
     this.saveButton.disabled = true;
     this.previewList.replaceChildren();
+    if (this.previewHeading) this.previewHeading.hidden = true;
     const selected = this.checks.filter((item) => item.input.checked).length;
     this.selectionCount.textContent = `${selected} selected`;
     this.status.textContent = `${selected} session${selected === 1 ? '' : 's'} selected. Preview to check participants before downloading.`;
@@ -217,6 +226,7 @@ export class AttendanceWorkbookController {
             this.reports = reports;
             clearTimeout(this.timeout);
             this.previewList.replaceChildren();
+            if (this.previewHeading) this.previewHeading.hidden = false;
             for (const report of reports) {
               const result = this.node(
                 'li',
