@@ -1721,6 +1721,7 @@ async function isolatedModule(relative, shared = {}, globals = {}) {
         }),
         Timestamp: { fromDate: (date) => date },
         serverTimestamp: () => 'server-time',
+        updateDoc: async () => {},
         runTransaction: async () => {},
         query: (...args) => args,
         where: (...args) => args,
@@ -4042,7 +4043,7 @@ test('student More navigation selects the mobile tab for secondary pages while p
   const { ROLE_VIEWS } = await import('../../assets/js/core/security/permissions.js');
   const { pageCopy } = await import('../../assets/js/core/dashboard/DashboardPresentation.js');
   assert.ok(ROLE_VIEWS.student.includes('more'));
-  assert.ok(!ROLE_VIEWS.attendance_admin.includes('more'));
+  assert.ok(ROLE_VIEWS.attendance_admin.includes('more'));
   const browser = fakeBrowser();
   const secondary = ['history', 'fines', 'face', 'surveys', 'profile'];
   const makeButton = (view, mobile = false) => ({
@@ -4125,6 +4126,170 @@ test('student More navigation selects the mobile tab for secondary pages while p
   navigation.renderView('assign-fine');
   assert.equal(navigation.activeView, 'profile');
   assert.equal(reads, 0);
+});
+
+test('admin navigation hubs preserve real routes, role boundaries and selected tabs without reads', async () => {
+  const { ROLE_VIEWS, hasPermission } =
+    await import('../../assets/js/core/security/permissions.js');
+  const { pageCopy } = await import('../../assets/js/core/dashboard/DashboardPresentation.js');
+  const primary = ['dashboard', 'students-menu', 'events-menu', 'attendance-line', 'more'];
+  const pages = Object.keys(pageCopy.admin);
+  for (const role of ['super_admin', 'head_admin', 'attendance_admin', 'student_manager']) {
+    const browser = fakeBrowser();
+    const makeButton = (view, mobile = false) => {
+      const button = {
+        dataset: { view, ...(mobile ? { adminMobileView: '' } : {}) },
+        hidden: false,
+        current: false,
+        setAttribute() {
+          this.current = true;
+        },
+        removeAttribute() {
+          this.current = false;
+        },
+        classList: { toggle() {} },
+      };
+      return button;
+    };
+    const buttons = [
+      ...primary.map((view) => makeButton(view, true)),
+      ...pages.filter((view) => !primary.includes(view)).map((view) => makeButton(view)),
+    ];
+    const shortcuts = pages.map((goView) => ({ dataset: { goView }, hidden: false }));
+    const sections = pages.map((section) => ({ dataset: { section }, hidden: true }));
+    const back = { dataset: {}, hidden: true };
+    const groups = [
+      {
+        hidden: false,
+        querySelectorAll: () =>
+          shortcuts.filter((button) =>
+            ['account-approvals', 'correction-requests'].includes(button.dataset.goView)
+          ),
+      },
+      {
+        hidden: false,
+        querySelectorAll: () =>
+          shortcuts.filter((button) =>
+            ['assign-fine', 'assigned-fines', 'geofence', 'surveys'].includes(button.dataset.goView)
+          ),
+      },
+    ];
+    browser.document.querySelectorAll = (selector) =>
+      ({
+        '[data-view]': buttons,
+        '[data-go-view]': shortcuts,
+        '[data-section]': sections,
+        '[data-admin-menu-back]': [back],
+        '[data-admin-menu-group]': groups,
+      })[selector] || [];
+    browser.window.dispatchEvent = () => {};
+    browser.window.scrollTo = () => {};
+    browser.CustomEvent = class {
+      constructor(type, options) {
+        this.type = type;
+        this.detail = options.detail;
+      }
+    };
+    let reads = 0;
+    const shared = birthdayOnboardingShared({
+      dashboardRole: 'admin',
+      currentUserRole: role,
+      ROLE_VIEWS,
+      pageCopy,
+      setDashboardViewState() {},
+      getDocFromServer() {
+        reads++;
+        throw Error('Unexpected navigation read');
+      },
+    });
+    const { DashboardNavigationController } = await isolatedModule(
+      'assets/js/controllers/dashboard/DashboardNavigationController.js',
+      shared,
+      browser
+    );
+    const navigation = new DashboardNavigationController(browser);
+    navigation.applyRoleNavigation();
+    assert.equal(ROLE_VIEWS[role].includes('students-menu'), hasPermission(role, 'viewStudents'));
+    assert.equal(ROLE_VIEWS[role].includes('events-menu'), hasPermission(role, 'manageEvents'));
+    for (const button of shortcuts)
+      assert.equal(
+        button.hidden,
+        !ROLE_VIEWS[role].includes(button.dataset.goView),
+        role + ': ' + button.dataset.goView
+      );
+    for (const view of ROLE_VIEWS[role]) {
+      navigation.renderView(view);
+      assert.equal(navigation.activeView, view);
+      assert.deepEqual(
+        sections.filter((section) => !section.hidden).map((section) => section.dataset.section),
+        [view]
+      );
+      const selected = buttons.filter(
+        (button) => button.dataset.adminMobileView !== undefined && button.current
+      );
+      assert.equal(selected.length, 1);
+      assert.equal(selected[0].dataset.view, DashboardNavigationController.adminMenuView(view));
+      assert.equal(selected[0].hidden, false);
+      assert.equal(back.hidden, primary.includes(view));
+      if (!back.hidden)
+        assert.equal(back.dataset.goView, DashboardNavigationController.adminMenuView(view));
+    }
+    const last = navigation.activeView;
+    for (const view of pages.filter((view) => !ROLE_VIEWS[role].includes(view))) {
+      navigation.renderView(view);
+      assert.equal(navigation.activeView, last, 'Rejected ' + role + ': ' + view);
+    }
+    assert.equal(reads, 0);
+  }
+});
+
+test('admin request badges reuse existing count updates and clear More only when both queues are empty', async () => {
+  const browser = fakeBrowser();
+  const mirrors = Object.fromEntries(
+    ['account-approvals', 'correction-requests'].map((view) => [
+      view,
+      {
+        hidden: true,
+        textContent: '',
+        setAttribute() {},
+        closest: () => ({ hidden: false }),
+      },
+    ])
+  );
+  const pending = { hidden: true };
+  browser.document.querySelectorAll = (selector) =>
+    selector === '[data-admin-menu-count]'
+      ? Object.values(mirrors)
+      : selector === '[data-admin-more-pending]'
+        ? [pending]
+        : Object.entries(mirrors)
+            .filter(([view]) => selector === `[data-admin-menu-count="${view}"]`)
+            .map(([, badge]) => badge);
+  const { AccountApprovalController } = await isolatedModule(
+    'assets/js/controllers/admin/AccountApprovalController.js',
+    {},
+    browser
+  );
+  const { CorrectionRequestsController } = await isolatedModule(
+    'assets/js/controllers/attendance/CorrectionRequestsController.js',
+    {},
+    browser
+  );
+  const approvals = { document: browser.document };
+  const corrections = {
+    admin: true,
+    root: { ownerDocument: browser.document },
+    badge: browser.document.querySelector('#correctionRequestNavCount'),
+  };
+  AccountApprovalController.prototype.renderNavigationCount.call(approvals, 125);
+  assert.equal(mirrors['account-approvals'].textContent, '99+');
+  assert.equal(pending.hidden, false);
+  CorrectionRequestsController.prototype.updateBadge.call(corrections, 3);
+  AccountApprovalController.prototype.renderNavigationCount.call(approvals, 0);
+  assert.equal(pending.hidden, false);
+  assert.equal(mirrors['correction-requests'].textContent, '3');
+  CorrectionRequestsController.prototype.updateBadge.call(corrections, 0);
+  assert.equal(pending.hidden, true);
 });
 
 test('shared navigation history is idempotent and cleans up modal and popstate listeners', async () => {
@@ -5394,12 +5559,13 @@ test('admin event cards show linked schedules once with separately targeted sess
     .map((name) => name.trim())
     .filter(Boolean);
   const shared = Object.fromEntries(names.map((name) => [name, () => '']));
+  let finished = true;
   Object.assign(shared, {
     escapeHtml: String,
     formatEventDate: String,
     getEventStatus: () => 'closed',
     eventStatusBadge: () => '<span>Closed</span>',
-    isEventFinished: () => true,
+    isEventFinished: () => finished,
   });
   const { AdminDashboard } = await isolatedModule(
     'assets/js/admin/AdminDashboard.js',
@@ -5440,6 +5606,18 @@ test('admin event cards show linked schedules once with separately targeted sess
   state.can = () => false;
   const restricted = AdminDashboard.prototype.eventCardMarkup.call(state, events[0], true);
   assert.doesNotMatch(restricted, /data-delete-event|data-survey-event/);
+  finished = false;
+  events[0].duringAttendance = { enabled: true };
+  state.can = (action) => action !== 'deleteEvents';
+  const ongoing = AdminDashboard.prototype.eventCardMarkup.call(state, events[0], false);
+  for (const id of ['day', 'day_afternoon'])
+    for (const action of ['edit-event', 'survey-event', 'manage-geofence', 'during-event'])
+      assert.ok(ongoing.includes(`data-${action}="${id}"`), `${action} retains session ${id}`);
+  assert.match(ongoing, /During attendance · On/);
+  assert.match(ongoing, /During attendance · Off/);
+  assert.doesNotMatch(ongoing, /data-delete-event/);
+  finished = true;
+  state.can = () => false;
   state.pastEventList = {};
   state.eventCardMarkup = AdminDashboard.prototype.eventCardMarkup;
   AdminDashboard.prototype.renderPastEvents.call(state);

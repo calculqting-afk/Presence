@@ -31,6 +31,8 @@
   <link rel="stylesheet" href="../assets/css/correction-history.css?v=20261125">
   <link rel="stylesheet" href="../assets/css/face-enrollment.css?v=20261130-review-layout">
   <link rel="stylesheet" href="../assets/css/admin-dashboard-overview.css?v=20261214-compact">
+  <link rel="stylesheet" href="../assets/css/admin-navigation.css?v=20261214-more">
+  <link rel="stylesheet" href="../assets/css/admin-event-compact.css?v=20261214-cards">
 </head>
 <body data-dashboard="admin" data-dashboard-loading data-policy-enabled data-device-session-enabled>
   <div class="app-shell">
@@ -83,6 +85,38 @@
             <noscript>Enable JavaScript to load your dashboard.</noscript>
           </div>
         </div>
+        <button class="admin-menu-back" type="button" data-go-view="more" data-admin-menu-back hidden>← Back to More</button>
+        <section class="view-section admin-menu-page" data-section="students-menu" hidden aria-label="Student management tools">
+          <div class="admin-menu-group" data-admin-menu-group><h2>Student management</h2><div class="admin-menu-links">
+            <button class="admin-menu-item" type="button" data-go-view="add-student"><span class="admin-menu-icon" aria-hidden="true">＋</span><span><strong>Add Students</strong><small>Register a student account</small></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item" type="button" data-go-view="modify-students"><span class="admin-menu-icon" aria-hidden="true">◎</span><span><strong>Modify Students</strong><small>Manage information and face registration</small></span><span aria-hidden="true">›</span></button>
+          </div></div>
+        </section>
+        <section class="view-section admin-menu-page" data-section="events-menu" hidden aria-label="Event management tools">
+          <div class="admin-menu-group" data-admin-menu-group><h2>Event management</h2><div class="admin-menu-links">
+            <button class="admin-menu-item" type="button" data-go-view="create"><span class="admin-menu-icon" aria-hidden="true">＋</span><span><strong>Create Events</strong><small>Set schedules and eligible participants</small></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item" type="button" data-go-view="modify-events"><span class="admin-menu-icon" aria-hidden="true">◇</span><span><strong>Modify Events</strong><small>Manage current and upcoming events</small></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item" type="button" data-go-view="past-events"><span class="admin-menu-icon" aria-hidden="true">◷</span><span><strong>Past Events</strong><small>Review completed events</small></span><span aria-hidden="true">›</span></button>
+          </div></div>
+        </section>
+        <section class="view-section admin-menu-page" data-section="more" hidden aria-label="More admin tools">
+          <div class="admin-menu-account"><span class="mini-avatar"><img data-admin-photo alt="" hidden><span data-admin-initials>AD</span></span><div><strong data-admin-name>School Admin</strong><small data-admin-role>Full access</small></div></div>
+          <div class="admin-menu-group" data-admin-menu-group><h2>Review &amp; requests</h2><div class="admin-menu-links">
+            <button class="admin-menu-item" type="button" data-go-view="account-approvals"><span class="admin-menu-icon" aria-hidden="true">✓</span><span><strong>Account Approvals</strong></span><span class="admin-menu-count" data-admin-menu-count="account-approvals" hidden></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item" type="button" data-go-view="correction-requests"><span class="admin-menu-icon" aria-hidden="true">✎</span><span><strong>Correction Requests</strong></span><span class="admin-menu-count" data-admin-menu-count="correction-requests" hidden></span><span aria-hidden="true">›</span></button>
+          </div></div>
+          <div class="admin-menu-group" data-admin-menu-group><h2>Attendance tools</h2><div class="admin-menu-links">
+            <button class="admin-menu-item" type="button" data-go-view="assign-fine"><span class="admin-menu-icon" aria-hidden="true">＋</span><span><strong>Assign Fine</strong></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item" type="button" data-go-view="assigned-fines"><span class="admin-menu-icon" aria-hidden="true">!</span><span><strong>Assigned Fines</strong></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item" type="button" data-go-view="geofence"><span class="admin-menu-icon" aria-hidden="true">⌖</span><span><strong>Geofence Locations</strong></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item" type="button" data-go-view="surveys"><span class="admin-menu-icon" aria-hidden="true">▤</span><span><strong>Event Surveys</strong></span><span aria-hidden="true">›</span></button>
+          </div></div>
+          <div class="admin-menu-group" data-admin-menu-group><h2>Account</h2><div class="admin-menu-links">
+            <button class="admin-menu-item" type="button" data-go-view="profile"><span class="admin-menu-icon" aria-hidden="true">○</span><span><strong>Profile</strong></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item" type="button" data-go-view="activity-history"><span class="admin-menu-icon" aria-hidden="true">◷</span><span><strong>Activity History</strong></span><span aria-hidden="true">›</span></button>
+            <button class="admin-menu-item admin-menu-logout" type="button" data-logout><span class="admin-menu-icon" aria-hidden="true">↙</span><span><strong>Logout</strong></span><span aria-hidden="true">›</span></button>
+          </div></div>
+        </section>
         <section class="view-section admin-dashboard-overview" data-section="dashboard">
           <div class="welcome-card">
             <div class="welcome-copy"><p class="eyebrow" data-dashboard-greeting>Good morning</p><h2 data-dashboard-greeting-title>Good morning, Admin.</h2><p data-dashboard-greeting-message>Start the day prepared and stay on top of attendance.</p></div>
@@ -475,6 +509,20 @@
     </div><div class="form-actions"><button class="outline-button" type="button" data-close-revocation>Cancel</button><button class="primary-button" type="submit" id="confirmAttendanceRevocation">Revoke attendance</button></div></form>
   </section>
 </div>
+  <svg class="admin-nav-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="admin-icon-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="admin-icon-students" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6M21 21v-3a6 6 0 0 0-4-5"/></symbol>
+    <symbol id="admin-icon-events" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/></symbol>
+    <symbol id="admin-icon-attendance" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m8 14 3 3 5-6"/></symbol>
+    <symbol id="admin-icon-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  </defs></svg>
+  <nav class="admin-mobile-nav" aria-label="Admin mobile navigation">
+    <button type="button" data-view="dashboard" data-admin-mobile-view class="active" aria-current="page"><span class="admin-mobile-nav-icon"><svg aria-hidden="true"><use href="#admin-icon-dashboard"></use></svg></span><span>Dashboard</span></button>
+    <button type="button" data-view="students-menu" data-admin-mobile-view><span class="admin-mobile-nav-icon"><svg aria-hidden="true"><use href="#admin-icon-students"></use></svg></span><span>Students</span></button>
+    <button type="button" data-view="events-menu" data-admin-mobile-view><span class="admin-mobile-nav-icon"><svg aria-hidden="true"><use href="#admin-icon-events"></use></svg></span><span>Events</span></button>
+    <button type="button" data-view="attendance-line" data-admin-mobile-view aria-label="Attendance Line"><span class="admin-mobile-nav-icon"><svg aria-hidden="true"><use href="#admin-icon-attendance"></use></svg></span><span>Attendance</span></button>
+    <button type="button" data-view="more" data-admin-mobile-view aria-label="More admin tools"><span class="admin-mobile-nav-icon"><svg aria-hidden="true"><use href="#admin-icon-more"></use></svg><span class="admin-mobile-pending" data-admin-more-pending hidden aria-label="Pending review requests">!</span></span><span>More</span></button>
+  </nav>
   <script type="module" src="../assets/js/controllers/location/HometownPickerController.js?v=20261101"></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import { PendingRequestsWatch } from './PendingRequestsWatch.js';
+import { renderAdminNavigationBadge } from '../dashboard/AdminNavigationBadges.js';
 import {
   collection,
   doc,
@@ -110,6 +111,7 @@ export class AccountApprovalController {
     this.renderNavigationCount(0);
   }
   renderNavigationCount(count) {
+    renderAdminNavigationBadge(this.document, 'account-approvals', count);
     const badge = this.document.querySelector('#accountApprovalNavCount');
     const button = this.document.querySelector('[data-view="account-approvals"]');
     if (badge) {

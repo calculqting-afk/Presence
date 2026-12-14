@@ -17,6 +17,9 @@ const pageCopy = {
   },
   admin: {
     dashboard: ['Dashboard', 'School attendance overview'],
+    'students-menu': ['Students', 'Student registration and management'],
+    'events-menu': ['Events', 'Event schedules and participants'],
+    more: ['More', 'All your admin tools in one place'],
     'add-student': ['Add Students', 'Register a new student account'],
     'modify-students': ['Modify Students', 'Edit or remove registered students'],
     create: ['Create Announcement/Event', 'Add a description and automatic attendance window'],

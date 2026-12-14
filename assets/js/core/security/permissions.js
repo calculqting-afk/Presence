@@ -84,6 +84,8 @@ export function requirePermission(role, action) {
   }
 }
 const viewActions = {
+  'students-menu': 'viewStudents', // Display-only navigation hubs; no additional operations.
+  'events-menu': 'manageEvents',
   'add-student': 'addStudents',
   'modify-students': 'viewStudents',
   create: 'manageEvents',
@@ -119,6 +121,7 @@ export const ROLE_VIEWS = Object.freeze(
             ]
           : [
               'dashboard',
+              'more', // Admin navigation page only; existing action grants remain authoritative.
               ...Object.entries(viewActions)
                 .filter(([, action]) => hasPermission(role, action))
                 .map(([view]) => view),

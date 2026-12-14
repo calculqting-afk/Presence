@@ -51,6 +51,14 @@ async function fixture() {
     { context }
   );
   await controller.link((specifier) => {
+    if (specifier.endsWith('/AdminNavigationBadges.js'))
+      return new vm.SourceTextModule(
+        fs.readFileSync(
+          path.join(root, 'assets/js/controllers/dashboard/AdminNavigationBadges.js'),
+          'utf8'
+        ),
+        { context }
+      );
     if (specifier.endsWith('/PendingRequestsWatch.js'))
       return new vm.SourceTextModule(
         fs.readFileSync(

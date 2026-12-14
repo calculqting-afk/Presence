@@ -1,4 +1,5 @@
 import { CorrectionRequestReader } from './CorrectionRequestReader.js';
+import { renderAdminNavigationBadge } from '../dashboard/AdminNavigationBadges.js';
 import {
   collection,
   doc,
@@ -231,6 +232,8 @@ export class CorrectionRequestsController {
     this.updateStudentContext();
   }
   updateBadge(count) {
+    if (this.admin)
+      renderAdminNavigationBadge(this.root?.ownerDocument, 'correction-requests', count);
     if (!this.badge) return;
     this.badge.hidden = count === 0;
     this.badge.textContent = count > 99 ? '99+' : String(count);

@@ -32,6 +32,13 @@ import {
 } from '../../dashboard.js?v=20261122-feature-folders';
 export class DashboardNavigationController {
   static studentMoreViews = Object.freeze(['history', 'fines', 'face', 'surveys', 'profile']);
+  static adminMenuView(view) {
+    if (['dashboard', 'students-menu', 'events-menu', 'attendance-line', 'more'].includes(view))
+      return view;
+    if (['add-student', 'modify-students'].includes(view)) return 'students-menu';
+    if (['create', 'modify-events', 'past-events'].includes(view)) return 'events-menu';
+    return 'more';
+  }
   constructor({
     document = globalThis.document,
     window = globalThis.window,
@@ -220,12 +227,14 @@ export class DashboardNavigationController {
       activeView: viewName,
     });
     dashboard.document.querySelectorAll('[data-view]').forEach((button) => {
-      const mobileView =
+      let mobileView =
         dashboardRole === 'student' &&
         button.dataset.studentMobileView !== undefined &&
         DashboardNavigationController.studentMoreViews.includes(viewName)
           ? 'more'
           : viewName;
+      if (dashboardRole === 'admin' && button.dataset.adminMobileView !== undefined)
+        mobileView = DashboardNavigationController.adminMenuView(viewName);
       const selected = button.dataset.view === mobileView;
       button.classList.toggle('active', selected);
       if (selected) button.setAttribute('aria-current', 'page');
@@ -238,6 +247,12 @@ export class DashboardNavigationController {
       button.hidden =
         dashboardRole !== 'student' ||
         !DashboardNavigationController.studentMoreViews.includes(viewName);
+    });
+    dashboard.document.querySelectorAll('[data-admin-menu-back]').forEach((button) => {
+      const menu = DashboardNavigationController.adminMenuView(viewName);
+      button.hidden = dashboardRole !== 'admin' || menu === viewName;
+      button.dataset.goView = menu;
+      button.textContent = `← Back to ${menu === 'students-menu' ? 'Students' : menu === 'events-menu' ? 'Events' : menu === 'attendance-line' ? 'Attendance' : 'More'}`;
     });
     const copy = pageCopy[dashboardRole][viewName];
     if (copy)
@@ -295,6 +310,11 @@ export class DashboardNavigationController {
     });
     dashboard.document.querySelectorAll('[data-go-back]').forEach((button) => {
       button.hidden = !allowedViews.has(previousView);
+    });
+    dashboard.document.querySelectorAll('[data-admin-menu-group]').forEach((group) => {
+      group.hidden = !Array.from(group.querySelectorAll('[data-go-view], [data-logout]')).some(
+        (button) => !button.hidden
+      );
     });
     dashboard.document
       .querySelector('[data-go-view=profile]')
