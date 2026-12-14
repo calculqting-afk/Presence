@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="../assets/css/admin-dashboard-overview.css?v=20261214-compact">
   <link rel="stylesheet" href="../assets/css/admin-navigation.css?v=20261214-more">
   <link rel="stylesheet" href="../assets/css/admin-event-compact.css?v=20261214-cards">
+  <link rel="stylesheet" href="../assets/css/admin-attendance-compact.css?v=20261214-records">
 </head>
 <body data-dashboard="admin" data-dashboard-loading data-policy-enabled data-device-session-enabled>
   <div class="app-shell">
@@ -161,7 +162,7 @@
             <button class="outline-button" type="button" data-activity-more hidden>Load older activity</button>
           </article>
         </section>
-        <section class="view-section" data-section="attendance-line" hidden>
+        <section class="view-section attendance-line-compact-view" data-section="attendance-line" hidden>
           <div class="section-head attendance-section-head"><h2>Attendance records</h2><div class="button-row attendance-header-actions">
             <span class="badge gray" id="attendanceSyncStatus" role="status" aria-live="polite">Connecting…</span>
             <button class="outline-button" id="syncAttendanceNow" type="button"><span aria-hidden="true">↻</span> Refresh</button>
@@ -187,6 +188,7 @@
             </form>
             <div id="attendanceQuickFilters" class="attendance-quick-filters" role="group" aria-label="Filter loaded attendance by status"><button type="button" class="small-button" data-attendance-quick-status="" aria-pressed="true">All <span data-quick-status-count>0</span></button><button type="button" class="small-button" data-attendance-quick-status="present" aria-pressed="false">Present <span data-quick-status-count>0</span></button><button type="button" class="small-button" data-attendance-quick-status="late" aria-pressed="false">Late <span data-quick-status-count>0</span></button><button type="button" class="small-button" data-attendance-quick-status="absent" aria-pressed="false">Absent <span data-quick-status-count>0</span></button><button type="button" class="small-button" data-attendance-quick-status="review" aria-pressed="false">Needs review <span data-quick-status-count>0</span></button></div>
             <p id="attendanceQuickFilterNote" class="muted attendance-quick-note">Loaded session records · Counts may overlap.</p>
+            <p class="attendance-record-timezone">Recorded times are shown in Philippine time.</p>
             <div class="attendance-line attendance-results" id="adminAttendanceLine"><div class="attendance-empty"><h3>No attendance records yet.</h3></div></div>
             <div class="attendance-pagination" id="attendancePagination" hidden><span id="attendancePageInfo" role="status" aria-live="polite"></span><div class="attendance-page-actions" id="attendancePaginationControls"><button class="outline-button" id="previousAttendancePage" type="button">Previous</button><span class="attendance-page-number" id="attendanceCurrentPage" aria-label="Current page">1</span><button class="outline-button" id="nextAttendancePage" type="button">Load more</button></div></div>
           </article>

@@ -1519,6 +1519,30 @@ test('attendance line retains exact timestamps and duration while adding only re
   assert.match(html, /25 min/);
   assert.ok(html.includes(checkedInAt.toDate().toISOString()));
   assert.ok(html.includes(checkedOutAt.toDate().toISOString()));
+  const confirmedAt = { toDate: () => new Date(now - 600000) };
+  const compactRecord = { ...record, duringAttendance: { confirmedAt } };
+  state.events[0].duringAttendance = { enabled: true };
+  const compact = AdminDashboard.prototype.attendanceLineMarkup.call(state, [compactRecord], {
+    compact: true,
+  });
+  assert.match(compact, /attendance-line-compact/);
+  assert.match(compact, /<span>DURING<\/span>/);
+  assert.ok(compact.includes(confirmedAt.toDate().toISOString()));
+  assert.match(compact, /Completed/);
+  assert.match(compact, /Checked in 30 min ago/);
+  assert.match(compact, /25 min/);
+  assert.doesNotMatch(compact, /data-correct-attendance|data-revoke-attendance/);
+  state.can = () => true;
+  assert.match(
+    AdminDashboard.prototype.attendanceLineMarkup.call(state, [compactRecord], { compact: true }),
+    /data-correct-attendance="a_event"/
+  );
+  state.can = () => false;
+  state.events[0].duringAttendance.enabled = false;
+  assert.doesNotMatch(
+    AdminDashboard.prototype.attendanceLineMarkup.call(state, [compactRecord], { compact: true }),
+    /<span>DURING<\/span>|attendance-line-during/
+  );
   assert.equal(
     AdminDashboard.prototype.attendanceLineMarkup
       .call(state, [{ ...record, status: 'absent' }])

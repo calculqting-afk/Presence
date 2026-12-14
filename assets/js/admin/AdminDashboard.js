@@ -9,7 +9,10 @@ import {
   AttendanceCorrectionHistoryRepository,
 } from '../controllers/attendance/AttendanceCorrectionHistoryController.js';
 import { DuringAttendanceController } from '../controllers/attendance/DuringAttendanceController.js';
-import { duringStatusMarkup } from '../core/attendance/DuringAttendancePolicy.js';
+import {
+  DuringAttendancePolicy,
+  duringStatusMarkup,
+} from '../core/attendance/DuringAttendancePolicy.js';
 import { DeviceSessionController } from '../controllers/accounts/DeviceSessionController.js';
 import { D1_PRESENCE_ENABLED, PresenceClient } from '../controllers/data/PresenceClient.js';
 import {
@@ -546,7 +549,7 @@ export class AdminDashboard {
             [...groups.values()]
               .map(
                 (group) =>
-                  `<section class="attendance-student-sessions" data-render-key="${escapeHtml(group[0].studentUid || group[0].id)}" aria-label="Student morning and afternoon records">${group.map((record) => `<div><p class="attendance-session-label">${AttendanceViews.label(dashboard.events.find((event) => event.id === record.eventId) || record)}</p>${dashboard.attendanceLineMarkup([record])}</div>`).join('')}</section>`
+                  `<section class="attendance-student-sessions" data-render-key="${escapeHtml(group[0].studentUid || group[0].id)}" aria-label="Student morning and afternoon records">${group.map((record) => `<div><p class="attendance-session-label">${AttendanceViews.label(dashboard.events.find((event) => event.id === record.eventId) || record)}</p>${dashboard.attendanceLineMarkup([record], { compact: true })}</div>`).join('')}</section>`
               )
               .join('')
           );
@@ -554,7 +557,7 @@ export class AdminDashboard {
           StableListRenderer.render(
             dashboard.document.querySelector('#adminAttendanceLine'),
             records.length
-              ? dashboard.attendanceLineMarkup(records)
+              ? dashboard.attendanceLineMarkup(records, { compact: true })
               : AttendanceToolbarController.emptyState(state)
           );
       },
@@ -2154,19 +2157,34 @@ export class AdminDashboard {
     dashboard.document.querySelector('#adminAttendanceRing').style.background =
       `conic-gradient(var(--blue) 0 ${rate}%, var(--ring-track, #e8eef7) ${rate}% 100%)`;
   }
-  attendanceLineMarkup(records) {
+  attendanceLineMarkup(records, { compact = false } = {}) {
     const dashboard = this;
     if (!records.length) return '<div class="empty-state">No attendance activity yet.</div>';
     return records
       .map((record) => {
+        const event = dashboard.events.find((item) => item.id === record.eventId);
+        const duringStep =
+          compact && event?.duringAttendance?.enabled
+            ? `<div class="attendance-line-during"><span>DURING</span><strong>${escapeHtml(record.status === 'absent' ? 'Not applicable' : formatAttendanceTimestamp(record.duringAttendance?.confirmedAt))}</strong><small>${escapeHtml(DuringAttendancePolicy.label(event, record))}</small></div>`
+            : '';
+        const duringBadge = compact ? '' : duringStatusMarkup(event, record, escapeHtml);
+        const articleClass = `attendance-line-item${compact ? ' attendance-line-compact' : ''}`;
+        const timesClass = `attendance-line-times${compact ? (duringStep ? ' has-during' : ' without-during') : ''}`;
         const historyAction =
           !record.displayOnly &&
           (record.correctionId || record.recordSource === 'admin-corrected') &&
           dashboard.can('viewAttendance')
-            ? `<button class="small-button" type="button" data-attendance-correction-history="${escapeHtml(record.id)}">View history</button>`
+            ? `<button class="small-button" type="button" data-attendance-correction-history="${escapeHtml(record.id)}">${compact ? 'History' : 'View history'}</button>`
             : '';
         const renderKey = escapeHtml(record.id || `${record.studentUid}:${record.eventId}`);
         const student = dashboard.students.find((item) => item.uid === record.studentUid);
+        const section =
+          event?.attendanceRoster?.[record.studentUid] ?? record.rosterSection ?? student?.section;
+        const course =
+          event?.rosterCourses?.[record.studentUid] ?? record.rosterCourse ?? student?.course;
+        const studentMeta = compact
+          ? [course, section].filter(Boolean).join(' ')
+          : student?.section;
         const studentName = student
           ? [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ')
           : record.studentId || 'Student';
@@ -2180,14 +2198,10 @@ export class AdminDashboard {
             ] ??
             record.rosterSection ??
             record.section;
-          return `<article class="attendance-line-item" data-render-key="${renderKey}"><div class="attendance-line-person"><span class="mini-avatar">${avatar}</span><div><strong>Deleted/missing student profile</strong><small>${escapeHtml(record.studentId || 'Student ID unavailable')}${section ? ` · ${escapeHtml(section)}` : ''}</small></div></div><div class="attendance-line-event"><strong>${escapeHtml(record.eventName || 'Attendance event')}</strong><small>${escapeHtml(record.eventDate || 'Date unavailable')}</small></div><div class="attendance-line-times"><div><span>IN</span><strong>${escapeHtml(formatAttendanceTimestamp(record.checkedInAt || record.attendedAt))}</strong>${AttendanceRelativeTime.render(record.checkedInAt || record.attendedAt, 'in')}</div><div><span>OUT</span><strong>${escapeHtml(formatAttendanceTimestamp(record.checkedOutAt))}</strong>${AttendanceRelativeTime.render(record.checkedOutAt, 'out')}</div></div><div class="attendance-line-status">${historyAction}${duringStatusMarkup(
-            dashboard.events.find((event) => event.id === record.eventId),
-            record,
-            escapeHtml
-          )}<span class="badge orange">Needs review — profile missing</span></div></article>`;
+          return `<article class="${articleClass}" data-render-key="${renderKey}"><div class="attendance-line-person"><span class="mini-avatar">${avatar}</span><div><strong>Deleted/missing student profile</strong><small>${escapeHtml(record.studentId || 'Student ID unavailable')}${section ? ` · ${escapeHtml(section)}` : ''}</small></div></div><div class="attendance-line-event"><strong>${escapeHtml(record.eventName || 'Attendance event')}</strong><small>${escapeHtml(record.eventDate || 'Date unavailable')}</small></div><div class="${timesClass}"><div><span>IN</span><strong>${escapeHtml(formatAttendanceTimestamp(record.checkedInAt || record.attendedAt))}</strong>${AttendanceRelativeTime.render(record.checkedInAt || record.attendedAt, 'in')}</div>${duringStep}<div><span>OUT</span><strong>${escapeHtml(formatAttendanceTimestamp(record.checkedOutAt))}</strong>${AttendanceRelativeTime.render(record.checkedOutAt, 'out')}</div></div><div class="attendance-line-status">${historyAction}${duringBadge}<span class="badge orange">Needs review — profile missing</span></div></article>`;
         }
         if (record.rosterUnverified)
-          return `<article class="attendance-line-item" data-render-key="${renderKey}"><div class="attendance-line-person"><span class="mini-avatar">${avatar}</span><div><strong>${escapeHtml(studentName)}</strong><small>${escapeHtml(student?.accountId || '')} · ${escapeHtml(record.rosterSection || student?.section || '')}</small></div></div><div class="attendance-line-event"><strong>${escapeHtml(record.eventName)}</strong><small>${escapeHtml(record.eventDate)}</small></div><div class="attendance-line-times"><p class="attendance-no-record">No attendance recorded</p></div><div class="attendance-line-status"><span class="badge orange">${record.assignmentUnverified ? 'Needs review — assigned after attendance opened' : 'Needs review — registration date unknown'}</span></div></article>`;
+          return `<article class="${articleClass}" data-render-key="${renderKey}"><div class="attendance-line-person"><span class="mini-avatar">${avatar}</span><div><strong>${escapeHtml(studentName)}</strong><small>${escapeHtml(student?.accountId || '')} · ${escapeHtml(record.rosterSection || student?.section || '')}</small></div></div><div class="attendance-line-event"><strong>${escapeHtml(record.eventName)}</strong><small>${escapeHtml(record.eventDate)}</small></div><div class="${timesClass}"><p class="attendance-no-record">No attendance recorded</p></div><div class="attendance-line-status"><span class="badge orange">${record.assignmentUnverified ? 'Needs review — assigned after attendance opened' : 'Needs review — registration date unknown'}</span></div></article>`;
         const checkedInAt = record.checkedInAt || record.attendedAt;
         const completed = Boolean(record.checkedOutAt);
         const absent = record.status === 'absent';
@@ -2214,11 +2228,7 @@ export class AdminDashboard {
                       )
                     ? 'Needs review — missed checkout'
                     : 'Checked in';
-        return `<article class="attendance-line-item" data-render-key="${renderKey}"><div class="attendance-line-person"><span class="mini-avatar">${avatar}</span><div><strong>${escapeHtml(studentName)}</strong><small>${escapeHtml(student?.accountId || record.studentId || 'Student ID unavailable')}${student?.section ? ` · ${escapeHtml(student.section)}` : ''}</small></div></div><div class="attendance-line-event"><strong>${escapeHtml(record.eventName || 'Attendance event')}</strong><small>${escapeHtml(record.eventDate || 'Date unavailable')}</small></div><div class="attendance-line-times"><div class="${record.arrivalStatus === 'late' ? 'attendance-time-late' : ''}"><span>${inLabel}</span><strong>${escapeHtml(absent || partial ? 'Not recorded' : formatAttendanceTimestamp(checkedInAt))}</strong>${!absent && !partial ? AttendanceRelativeTime.render(checkedInAt, 'in') : ''}</div><div><span>OUT</span><strong>${escapeHtml(absent ? 'Not recorded' : formatAttendanceTimestamp(record.checkedOutAt))}</strong>${!absent ? AttendanceRelativeTime.render(record.checkedOutAt, 'out') : ''}</div><div><span>Duration</span><strong>${escapeHtml(checkedInAt ? attendanceDuration(checkedInAt, record.checkedOutAt) : 'Not available')}</strong></div></div><div class="attendance-line-status">${historyAction}${duringStatusMarkup(
-          dashboard.events.find((event) => event.id === record.eventId),
-          record,
-          escapeHtml
-        )}${record.qrCheckedInBy || record.qrCheckedOutBy ? '<span class="badge blue">Admin QR scan</span>' : ''}${record.recordSource === 'admin-face' || record.duringAttendance?.method === 'admin-face' ? '<span class="badge blue">Admin face scan</span>' : ''}${record.recordSource === 'admin-corrected' ? `<span class="badge orange" title="${escapeHtml(`${record.correctedBy || 'Administrator'} · ${formatAttendanceTimestamp(record.correctedAt)} · ${record.correctionReason || ''}`)}">Manual correction</span>` : ''}${(!record.displayOnly || (absent && student.active !== false)) && dashboard.can('correctAttendance') ? `<button class="small-button" type="button" data-correct-attendance="${escapeHtml(record.id)}">Change attendance</button>` : ''}${!record.displayOnly && dashboard.can('correctAttendance') ? `<button class="small-button danger" type="button" data-revoke-attendance="${escapeHtml(record.id)}">Revoke</button>` : ''}${absent || partial ? '<span class="badge orange">Absent in</span>' : record.pending ? '' : arrivalStatusBadge(record.arrivalStatus)}<span class="badge ${
+        return `<article class="${articleClass}" data-render-key="${renderKey}"><div class="attendance-line-person"><span class="mini-avatar">${avatar}</span><div><strong>${escapeHtml(studentName)}</strong><small>${escapeHtml(student?.accountId || record.studentId || 'Student ID unavailable')}${studentMeta ? ` · ${escapeHtml(studentMeta)}` : ''}</small></div></div><div class="attendance-line-event"><strong>${escapeHtml(record.eventName || 'Attendance event')}</strong><small>${escapeHtml(record.eventDate || 'Date unavailable')}</small></div><div class="${timesClass}"><div class="${record.arrivalStatus === 'late' ? 'attendance-time-late' : ''}"><span>${inLabel}</span><strong>${escapeHtml(absent || partial ? 'Not recorded' : formatAttendanceTimestamp(checkedInAt))}</strong>${!absent && !partial ? AttendanceRelativeTime.render(checkedInAt, 'in') : ''}</div>${duringStep}<div><span>OUT</span><strong>${escapeHtml(absent ? 'Not recorded' : formatAttendanceTimestamp(record.checkedOutAt))}</strong>${!absent ? AttendanceRelativeTime.render(record.checkedOutAt, 'out') : ''}</div><div class="attendance-line-duration"><span>Duration</span><strong>${escapeHtml(checkedInAt ? attendanceDuration(checkedInAt, record.checkedOutAt) : 'Not available')}</strong></div></div><div class="attendance-line-status">${historyAction}${duringBadge}${record.qrCheckedInBy || record.qrCheckedOutBy ? '<span class="badge blue">Admin QR scan</span>' : ''}${record.recordSource === 'admin-face' || record.duringAttendance?.method === 'admin-face' ? '<span class="badge blue">Admin face scan</span>' : ''}${record.recordSource === 'admin-corrected' ? `<span class="badge orange" title="${escapeHtml(`${record.correctedBy || 'Administrator'} · ${formatAttendanceTimestamp(record.correctedAt)} · ${record.correctionReason || ''}`)}">Manual correction</span>` : ''}${(!record.displayOnly || (absent && student.active !== false)) && dashboard.can('correctAttendance') ? `<button class="small-button" type="button" data-correct-attendance="${escapeHtml(record.id)}">${compact ? 'Correct' : 'Change attendance'}</button>` : ''}${!record.displayOnly && dashboard.can('correctAttendance') ? `<button class="small-button danger" type="button" data-revoke-attendance="${escapeHtml(record.id)}">Revoke</button>` : ''}${absent || partial ? '<span class="badge orange">Absent in</span>' : record.pending ? '' : arrivalStatusBadge(record.arrivalStatus)}<span class="badge ${
           absent ||
           partial ||
           dashboard.summaryService.needsReview(
