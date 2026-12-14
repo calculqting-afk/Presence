@@ -11,7 +11,7 @@ export class StudentActionsPresenter {
         ? `<button class="${classes}" type="button" ${attribute}="${id}">${label}</button>`
         : '';
     const standard = profile ? 'outline-button' : 'small-button';
-    return [
+    const actions = [
       profile
         ? button('editStudents', 'data-edit-student', 'Edit information', 'primary-button')
         : button('viewStudents', 'data-view-student', 'Profile', standard),
@@ -36,6 +36,9 @@ export class StudentActionsPresenter {
         'Clear account',
         profile ? 'small-button danger modal-danger-button' : 'small-button danger'
       ),
-    ].join('');
+    ];
+    if (profile) return actions.join('');
+    const secondary = actions.slice(1).join('');
+    return `${actions[0]}${secondary ? `<details class="admin-student-account-actions"><summary>Account actions</summary><div>${secondary}</div></details>` : ''}`;
   }
 }

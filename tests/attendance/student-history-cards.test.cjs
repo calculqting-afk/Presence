@@ -33,8 +33,8 @@ test('history shows each session schedule separately from saved attendance', asy
   ].entries()) {
     assert.match(sessions[index], /Attendance schedule/);
     assert.match(sessions[index], /Philippine time/);
-    assert.match(sessions[index], /<h5>Check-in<\/h5>/);
-    assert.match(sessions[index], /<h5>Check-out<\/h5>/);
+    assert.match(sessions[index], /<th scope="row">Check-in<\/th>/);
+    assert.match(sessions[index], /<th scope="row">Check-out<\/th>/);
     assert.match(sessions[index], /Late after/);
     for (const time of times) assert.ok(sessions[index].includes(time), time);
     assert.match(sessions[index], /Not recorded/);
@@ -91,8 +91,8 @@ test('explicit legacy late cutoff timestamps take precedence over checkout openi
       [{ event: { ...morning, [field]: new Date('2026-10-23T08:00:00+08:00') }, status: 'Absent' }],
       options
     );
-    assert.match(html, /<dt>Late after<\/dt><dd>8:00 AM<\/dd>/);
-    assert.match(html, /<dt>Opens<\/dt><dd>11:00 AM<\/dd>/);
+    assert.match(html, /<td><strong>8:00 AM<\/strong><span>Late after<\/span><\/td>/);
+    assert.match(html, /<th scope="row">Check-out<\/th><td>11:00 AM<\/td>/);
   }
 });
 const morning = {
@@ -168,6 +168,9 @@ test('single or already-filtered sessions remain compact and hidden sessions are
   assert.equal((html.match(/<article /g) || []).length, 1);
   assert.doesNotMatch(html, />Morning<|data-dismiss-history="day"/);
   assert.match(html, /data-dismiss-history="day_afternoon"/);
+  assert.equal((html.match(/>Attended<|>Completed</g) || []).length, 1);
+  assert.match(html, /class="history-event-date"/);
+  assert.doesNotMatch(html, /class="event-detail-boxes"/);
 });
 test('unrelated events and different dates never merge and newest dates come first', async () => {
   const { StudentHistoryPresenter: Presenter } =

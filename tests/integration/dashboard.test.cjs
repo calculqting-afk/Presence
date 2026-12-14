@@ -249,6 +249,11 @@ test('student action presentation omits forbidden controls for every role and pr
       );
       if (html) assert.ok(html.includes('student&quot;1'));
       assert.equal(
+        html.includes('admin-student-account-actions'),
+        !profile && hasPermission(role, 'resetFace'),
+        'Secondary actions stay grouped only for permitted directory actions'
+      );
+      assert.equal(
         presenter
           .render({ uid: 'student', hasFaceRegistration: false, profile })
           .includes('data-reset-face'),
@@ -1474,6 +1479,59 @@ test('real admin save atomically publishes session events, geofences and push ou
     false,
     'afternoon-only must not create a second attendance requirement'
   );
+});
+
+test('compact admin profile follows the same snapshot and preserves editable fields and unchanged-save baseline', async () => {
+  const names = fs
+    .readFileSync(path.join(root, 'assets/js/dashboard.js'), 'utf8')
+    .match(/export\s*\{([^}]+)\}/)[1]
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const shared = Object.fromEntries(names.map((name) => [name, () => '']));
+  shared.formatBirthday = (value) => `Birthday ${value}`;
+  const { AdminDashboard } = await isolatedModule('assets/js/admin/AdminDashboard.js', shared);
+  const fields = Object.fromEntries(
+    ['adminDisplayName', 'adminProfileBirthday', 'adminProfilePhone', 'adminProfileEmail'].map(
+      (id) => [id, { value: '' }]
+    )
+  );
+  fields.adminProfileEmail.value = 'authenticated@example.test';
+  const facts = ['email', 'birthday', 'phone'].map((key) => ({
+    dataset: { adminProfileValue: key },
+    textContent: '',
+  }));
+  const dashboard = {
+    document: {
+      querySelector: (key) => fields[key.slice(1)],
+      querySelectorAll: (key) => (key === '[data-admin-profile-value]' ? facts : []),
+    },
+    updateAdminPhotoPreview: (value) => {
+      dashboard.previewPhoto = value;
+    },
+  };
+  const profile = {
+    displayName: 'Sample Admin',
+    birthday: '2000-01-02',
+    phone: '09000000000',
+    photoDataUrl: 'saved-photo',
+  };
+  AdminDashboard.prototype.renderAdminProfile.call(dashboard, profile);
+  assert.deepEqual(
+    facts.map((node) => node.textContent),
+    ['authenticated@example.test', 'Birthday 2000-01-02', '09000000000']
+  );
+  assert.equal(fields.adminDisplayName.value, 'Sample Admin');
+  assert.equal(fields.adminProfileEmail.value, 'authenticated@example.test');
+  assert.equal(dashboard.adminProfileBaseline.photo, 'saved-photo');
+  assert.equal(dashboard.adminProfileBaseline.adminProfileBirthday, '2000-01-02');
+  AdminDashboard.prototype.renderAdminProfile.call(dashboard, { displayName: 'Updated Admin' });
+  assert.deepEqual(
+    facts.map((node) => node.textContent),
+    ['authenticated@example.test', 'Not provided', 'Not provided']
+  );
+  assert.equal(fields.adminProfilePhone.value, '');
+  assert.equal(dashboard.previewPhoto, '');
 });
 
 test('attendance line retains exact timestamps and duration while adding only recorded IN/OUT relative labels', async () => {

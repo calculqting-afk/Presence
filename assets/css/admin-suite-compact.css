@@ -1,0 +1,573 @@
+/* Admin-only presentation. Controllers retain calculations, reads and authorization. */
+body[data-dashboard='admin'] .admin-suite-view {
+  --suite-gap: 14px;
+}
+body[data-dashboard='admin'] .admin-suite-view [hidden] {
+  display: none !important;
+}
+body[data-dashboard='admin'] .admin-suite-view .section-head {
+  gap: 12px;
+  margin-bottom: 18px;
+  align-items: flex-start;
+}
+body[data-dashboard='admin'] .admin-suite-view .section-head h2 {
+  font-size: 1.2rem;
+  line-height: 1.35;
+}
+body[data-dashboard='admin'] .admin-suite-view .section-head p {
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+body[data-dashboard='admin'] .admin-suite-view .panel {
+  padding: 18px;
+  border-radius: 13px;
+  min-width: 0;
+  box-shadow: none;
+}
+body[data-dashboard='admin'] .admin-suite-view .panel-head {
+  gap: 12px;
+  margin-bottom: 16px;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(h3, h4) {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(p, small, dd, strong) {
+  overflow-wrap: anywhere;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(.panel-head p, small, .count-label) {
+  font-size: 0.68rem;
+  line-height: 1.6;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(.form-grid, .geofence-fields) {
+  gap: 14px;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(.field, label) {
+  min-width: 0;
+  font-size: 0.72rem;
+  gap: 6px;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.78rem;
+  border-radius: 9px;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(input:not([type='checkbox']), select) {
+  min-height: 44px;
+  padding: 10px 12px;
+}
+body[data-dashboard='admin'] .admin-suite-view textarea {
+  min-height: 90px;
+  padding: 11px 12px;
+}
+body[data-dashboard='admin'] .admin-suite-view input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+body[data-dashboard='admin']
+  .admin-suite-view
+  :is(.primary-button, .outline-button, .small-button) {
+  min-height: 44px;
+  padding: 9px 13px;
+  border-radius: 9px;
+  font-size: 0.7rem;
+  line-height: 1.5;
+  white-space: normal;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(.button-row, .form-actions, .table-actions) {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+body[data-dashboard='admin'] .admin-suite-view .form-actions {
+  padding-top: 15px;
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+}
+body[data-dashboard='admin'] .admin-suite-view .badge {
+  font-size: 0.64rem;
+  padding: 5px 9px;
+  line-height: 1.5;
+  max-width: 100%;
+  white-space: normal;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-suite-form-heading {
+  grid-column: 1 / -1;
+  padding-top: 15px;
+  margin: 4px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-suite-form-heading:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-suite-filter-group {
+  margin: 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 13px;
+}
+body[data-dashboard='admin'] .admin-suite-view summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 0.73rem;
+  font-weight: 600;
+  min-height: 36px;
+  padding-block: 7px;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-suite-filter-group[open] > summary {
+  margin-bottom: 9px;
+}
+/* Student directory and existing profile actions. */
+body[data-dashboard='admin'] .admin-suite-view .student-filter-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-filter-row > * {
+  min-width: 0;
+  width: 100%;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-section-picker summary {
+  min-height: 44px;
+  padding: 10px 12px;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-section-popover {
+  position: static;
+  min-width: 0;
+  width: 100%;
+  margin-top: 7px;
+  box-shadow: none;
+}
+body[data-dashboard='admin']
+  .admin-suite-view
+  :is(.student-cell, .student-mobile-card-head)
+  .mini-avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .table-wrap {
+  overflow-x: auto;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(th, td) {
+  padding: 12px 10px;
+  font-size: 0.72rem;
+}
+body[data-dashboard='admin']
+  .admin-suite-view
+  :is(td .table-actions, .student-mobile-card-details) {
+  gap: 8px;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-mobile-card {
+  border-radius: 11px;
+  padding: 14px;
+  box-shadow: none;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-student-account-actions {
+  min-width: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-student-account-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-block: 8px;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-mobile-card-head {
+  gap: 10px;
+  align-items: flex-start;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-mobile-card-head > div {
+  min-width: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-mobile-card-head h3 {
+  font-size: 0.84rem;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-mobile-card-details > div {
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-mobile-card-details strong {
+  font-size: 0.74rem;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(.student-profile-card, .student-profile-sheet) {
+  padding: 18px;
+  border-radius: 13px;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-profile-card {
+  gap: 16px;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-profile-header {
+  gap: 12px;
+  padding-bottom: 14px;
+  flex-wrap: wrap;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-profile-identity h3 {
+  font-size: 0.95rem;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-profile-identity .profile-avatar {
+  width: 54px;
+  height: 54px;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-info-box {
+  padding: 11px 12px;
+  border-radius: 9px;
+}
+body[data-dashboard='admin'] .admin-suite-view .student-info-box strong {
+  font-size: 0.78rem;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(.student-pagination, .fine-record-meta) {
+  gap: 12px;
+  margin-top: 14px;
+}
+/* Request review and registration approval. */
+body[data-dashboard='admin'] .admin-suite-view .correction-request-id-search {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+body[data-dashboard='admin'] .admin-suite-view .correction-request-filters {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+body[data-dashboard='admin'] .admin-suite-view .correction-request-card {
+  padding: 15px;
+  border-radius: 11px;
+  box-shadow: none;
+}
+body[data-dashboard='admin'] .admin-suite-view .correction-request-body {
+  gap: 13px;
+  padding-top: 12px;
+  margin-top: 12px;
+}
+body[data-dashboard='admin'] .admin-suite-view .correction-request-reason {
+  font-size: 0.77rem;
+  line-height: 1.65;
+  margin: 8px 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .correction-request-person {
+  gap: 4px;
+  padding: 10px 0 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .correction-request-person span {
+  font-size: 0.68rem;
+}
+body[data-dashboard='admin'] .admin-suite-view .correction-request-review {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .correction-request-decision {
+  padding: 12px;
+  border-radius: 9px;
+}
+body[data-dashboard='admin'] .admin-suite-view .approval-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 11px;
+  box-shadow: none;
+}
+body[data-dashboard='admin'] .admin-suite-view .approval-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+body[data-dashboard='admin'] .admin-suite-view .approval-card p {
+  margin: 4px 0 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+body[data-dashboard='admin'] .admin-suite-view .approval-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+body[data-dashboard='admin'] .admin-suite-view .approval-facts dt {
+  color: var(--muted);
+  font-size: 0.66rem;
+}
+body[data-dashboard='admin'] .admin-suite-view .approval-facts dd {
+  margin: 4px 0 0;
+  font-size: 0.76rem;
+}
+body[data-dashboard='admin'] .admin-suite-view .approval-facts .approval-hometown {
+  grid-column: 1 / -1;
+}
+body[data-dashboard='admin'] .admin-suite-view .approval-card > .button-row {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+/* Service minutes, statuses, extensions and history remain controlled by the fine form. */
+body[data-dashboard='admin'] .admin-suite-view .fine-record-grid {
+  gap: 14px;
+}
+body[data-dashboard='admin'] .admin-suite-view .fine-filter-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+body[data-dashboard='admin'] .admin-suite-view .fine-filter-row > * {
+  min-width: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-suite-notice {
+  padding: 11px 12px;
+  margin-bottom: 16px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--blue-soft);
+}
+body[data-dashboard='admin'] .admin-suite-view .fine-record-card {
+  padding: 16px;
+  border-radius: 11px;
+}
+body[data-dashboard='admin'] .admin-suite-view .fine-record-card h3 {
+  margin: 12px 0;
+}
+body[data-dashboard='admin'] .admin-suite-view :is(.fine-record-event, .fine-record-meta > div) {
+  padding: 9px 0;
+  border: 0;
+  background: transparent;
+}
+body[data-dashboard='admin'] .admin-suite-view .fine-list-scroll {
+  max-height: none;
+  overflow: visible;
+}
+body[data-dashboard='admin'] .admin-suite-view .duration-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+body[data-dashboard='admin'] .admin-suite-view .duration-stepper input {
+  flex: 0 1 70px;
+  width: 70px;
+}
+/* Survey controls stay visible and published questions stay locked. */
+body[data-dashboard='admin'] .admin-suite-view .survey-layout {
+  grid-template-columns: minmax(190px, 0.8fr) minmax(0, 2fr);
+  gap: 16px;
+}
+body[data-dashboard='admin'] .admin-suite-view .survey-picker {
+  max-height: none;
+  position: static;
+  min-width: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .survey-window {
+  gap: 12px;
+  padding: 12px 0;
+  margin: 12px 0;
+  border-block: 1px solid var(--line);
+}
+body[data-dashboard='admin'] .admin-suite-view .survey-admin-tools {
+  gap: 8px;
+  margin: 15px 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .survey-response-toolbar {
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+body[data-dashboard='admin'] .admin-suite-view .survey-response {
+  padding: 14px 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .survey-response p {
+  font-size: 0.73rem;
+  line-height: 1.6;
+}
+body[data-dashboard='admin'] .admin-suite-view .survey-question-editor {
+  padding: 14px;
+  border-radius: 10px;
+  margin-block: 14px;
+}
+/* Existing event map, search and polygon controls remain in place. */
+body[data-dashboard='admin'] .admin-suite-view .geofence-manager-head {
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .geofence-map {
+  height: 300px;
+  min-height: 240px;
+  border-radius: 11px;
+}
+body[data-dashboard='admin'] .admin-suite-view .geofence-boundary-tools {
+  margin-block: 14px;
+}
+body[data-dashboard='admin'] .admin-suite-view .geofence-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Profile summary uses the existing profile snapshot; editing keeps the original form. */
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 18px;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-facts dt {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-facts dd {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-editor {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-editor > summary {
+  display: list-item;
+  list-style-position: inside;
+  width: fit-content;
+  background: var(--blue);
+  color: var(--button-text, #fff);
+  padding: 10px 16px;
+  border-radius: 9px;
+  min-height: 44px;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-editor[open] > summary {
+  margin-bottom: 16px;
+}
+body[data-dashboard='admin'] .admin-suite-view .profile-photo-preview {
+  width: 58px;
+  height: 58px;
+  min-width: 58px;
+}
+body[data-dashboard='admin'] .admin-suite-view .data-cleanup-panel {
+  margin-top: 16px;
+}
+/* Audit history retains full before/after changes and loaded-entry/date semantics. */
+body[data-dashboard='admin'] .admin-suite-view .activity-history-filters {
+  gap: 12px;
+}
+body[data-dashboard='admin'] .admin-suite-view .activity-history-card {
+  padding: 15px;
+  border-radius: 11px;
+  box-shadow: none;
+}
+body[data-dashboard='admin'] .admin-suite-view .activity-history-card-head {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+body[data-dashboard='admin'] .admin-suite-view .activity-history-card time {
+  font-size: 0.67rem;
+  color: var(--muted);
+}
+body[data-dashboard='admin'] .admin-suite-view .activity-history-meta {
+  padding: 12px 0;
+  gap: 12px;
+  margin: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .activity-history-reason {
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.75rem;
+}
+@media (max-width: 1000px) {
+  body[data-dashboard='admin'] .admin-suite-view .survey-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-dashboard='admin'] .admin-suite-view .correction-request-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  body[data-dashboard='admin'] .admin-suite-view .panel {
+    padding: 15px;
+  }
+  body[data-dashboard='admin'] .admin-suite-view .section-head {
+    flex-wrap: wrap;
+  }
+  body[data-dashboard='admin'] .admin-suite-view .section-head .mobile-sticky-actions {
+    position: static;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  body[data-dashboard='admin'] .admin-suite-view :is(.student-filter-row, .geofence-fields) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body[data-dashboard='admin'] .admin-suite-view .correction-request-body.has-review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-dashboard='admin'] .admin-suite-view .correction-request-review {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  body[data-dashboard='admin'] .admin-suite-view .fine-record-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-dashboard='admin'] .admin-suite-view .geofence-map {
+    height: 260px;
+  }
+}
+@media (max-width: 430px) {
+  body[data-dashboard='admin']
+    .admin-suite-view
+    :is(
+      .form-grid,
+      .geofence-fields,
+      .student-filter-row,
+      .survey-response-toolbar,
+      .correction-request-filters,
+      .correction-request-id-search
+    ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-dashboard='admin']
+    .admin-suite-view
+    :is(.approval-card-head, .student-mobile-card-head) {
+    flex-wrap: wrap;
+  }
+  body[data-dashboard='admin'] .admin-suite-view :is(.approval-facts, .admin-profile-facts) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body[data-dashboard='admin'] .admin-suite-view :is(.admin-profile-email, .approval-hometown) {
+    grid-column: 1 / -1;
+  }
+  body[data-dashboard='admin']
+    .admin-suite-view
+    :is(input:not([type='checkbox']), select, textarea) {
+    font-size: max(16px, 0.78rem);
+  }
+}

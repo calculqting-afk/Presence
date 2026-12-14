@@ -1,0 +1,406 @@
+/* Student presentation only. Attendance policy, summary projection and profile editing stay unchanged. */
+[data-dashboard='student'] [data-section='history'] {
+  max-width: 780px;
+  margin-inline: auto;
+}
+[data-dashboard='student'] #studentEventHistory {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-dashboard='student'] .grouped-history-card {
+  padding: 16px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+[data-dashboard='student'] .grouped-history-card:hover {
+  transform: none;
+}
+[data-dashboard='student'] .grouped-history-card h3 {
+  margin: 10px 0 5px;
+  font-size: 1rem;
+}
+[data-dashboard='student'] .grouped-history-card > p {
+  min-height: 0;
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.6;
+}
+[data-dashboard='student'] .grouped-history-card > .history-event-date {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+[data-dashboard='student'] .history-event-date strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+[data-dashboard='student'] .grouped-history-card .history-session {
+  margin-top: 13px;
+  padding-top: 12px;
+}
+[data-dashboard='student'] .grouped-history-card .history-session-heading {
+  margin-bottom: 6px;
+}
+[data-dashboard='student'] .grouped-history-card .history-session-heading h4 {
+  font-size: 0.8rem;
+}
+[data-dashboard='student'] .grouped-history-card .history-attendance-steps {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+[data-dashboard='student'] .grouped-history-card .history-attendance-step {
+  grid-template-columns: 22px minmax(74px, 0.7fr) minmax(0, 1.3fr);
+  gap: 9px;
+  padding: 9px 0;
+  min-height: 0;
+}
+[data-dashboard='student'] .grouped-history-card .history-step-icon {
+  width: 21px;
+  height: 21px;
+  font-size: 0.74rem;
+}
+[data-dashboard='student'] .grouped-history-card .history-step-name {
+  gap: 2px;
+}
+[data-dashboard='student'] .grouped-history-card .history-step-name strong {
+  font-size: 0.72rem;
+}
+[data-dashboard='student'] .grouped-history-card .history-step-name span {
+  font-size: 0.67rem;
+}
+[data-dashboard='student'] .grouped-history-card .history-step-result {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  text-align: left;
+  gap: 4px 9px;
+}
+[data-dashboard='student'] .grouped-history-card .history-step-result strong {
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+[data-dashboard='student'] .grouped-history-card .history-step-result span {
+  font-size: 0.7rem;
+  overflow-wrap: anywhere;
+}
+[data-dashboard='student'] .grouped-history-card .history-attendance-reason {
+  margin: 8px 0 0;
+  font-size: 0.7rem;
+  line-height: 1.6;
+}
+[data-dashboard='student'] .grouped-history-card .history-attendance-schedule {
+  padding-top: 12px;
+  margin: 13px 0 8px;
+}
+[data-dashboard='student'] .grouped-history-card .history-schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-top: 7px;
+}
+[data-dashboard='student'] .grouped-history-card .history-schedule-table :is(th, td) {
+  padding: 7px 6px 7px 0;
+  text-align: left;
+  vertical-align: top;
+  font-size: 0.7rem;
+  border: 0;
+  background: transparent;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink);
+}
+[data-dashboard='student'] .grouped-history-card .history-schedule-table thead th {
+  font-size: 0.64rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+[data-dashboard='student'] .grouped-history-card .history-schedule-table tbody tr {
+  border-top: 1px solid var(--line);
+}
+[data-dashboard='student'] .grouped-history-card .history-schedule-table tbody th {
+  color: var(--ink);
+  font-weight: 500;
+}
+[data-dashboard='student'] .grouped-history-card .history-schedule-table td span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.63rem;
+  margin-top: 2px;
+}
+[data-dashboard='student'] .grouped-history-card tr.history-schedule-during {
+  display: table-row;
+  margin: 0;
+}
+[data-dashboard='student'] .grouped-history-card .history-session-facts {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+[data-dashboard='student'] .history-session-facts > div {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  font-size: 0.7rem;
+}
+[data-dashboard='student'] .history-session-facts dt {
+  color: var(--muted);
+}
+[data-dashboard='student'] .history-session-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+[data-dashboard='student'] .grouped-history-card .history-card-actions {
+  padding-top: 12px;
+  margin-top: 13px;
+}
+[data-dashboard='student'] .grouped-history-card .history-card-actions button {
+  min-height: 44px;
+  padding: 9px 12px;
+  font-size: 0.7rem;
+  width: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+/* One profile panel; labels and values no longer sit at opposite edges. */
+[data-dashboard='student'] .student-profile-page {
+  max-width: 740px;
+}
+[data-dashboard='student'] .student-profile-compact {
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, var(--white));
+}
+[data-dashboard='student'] .student-profile-page .student-profile-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0 0 14px;
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-identity {
+  gap: 11px;
+}
+[data-dashboard='student'] .student-profile-page .profile-avatar {
+  width: 46px;
+  height: 46px;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-active {
+  margin-bottom: 4px;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-name h3 {
+  font-size: 0.95rem;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-name p {
+  margin-top: 4px;
+  font-size: 0.7rem;
+}
+[data-dashboard='student'] .student-profile-page #editStudentProfile {
+  width: auto;
+  min-height: 44px;
+  padding: 9px 13px;
+  font-size: 0.72rem;
+}
+[data-dashboard='student'] .student-profile-groups-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-group h4 {
+  margin-bottom: 6px;
+  font-size: 0.76rem;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-group dl {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-row {
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 0;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-row dt {
+  font-size: 0.7rem;
+}
+[data-dashboard='student'] .student-profile-page .student-profile-row dd {
+  font-size: 0.74rem;
+  text-align: left;
+  font-weight: 500;
+}
+[data-dashboard='student'] .student-profile-personal {
+  grid-column: 1 / -1;
+}
+[data-dashboard='student'] .student-profile-personal dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+[data-dashboard='student'] .student-profile-personal .student-profile-hometown {
+  grid-column: 1 / -1;
+}
+[data-dashboard='student'] .student-profile-page #checkStudentFines {
+  min-height: 44px;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 0.76rem;
+  background: transparent;
+}
+/* Summary filters stay directly available; all totals and sync messages are retained. */
+[data-dashboard='student'] #studentAttendanceSummary {
+  max-width: 780px;
+  width: 100%;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-filters {
+  grid-template-columns: minmax(135px, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  padding: 14px;
+  gap: 10px;
+  border-radius: 12px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-filter-heading {
+  grid-column: 1 / -1;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-month,
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-apply {
+  grid-column: auto;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-filters :is(input, select) {
+  min-height: 44px;
+  padding: 9px 10px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-apply {
+  min-height: 44px;
+  padding: 9px 13px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-totals {
+  gap: 8px;
+  margin: 13px 0 8px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-totals > div {
+  padding: 10px 12px;
+  border-radius: 9px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-totals strong {
+  margin-top: 4px;
+  font-size: 1.3rem;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-list-heading {
+  margin-top: 16px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-list {
+  margin-top: 9px;
+  gap: 12px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-row {
+  padding: 14px;
+  border-radius: 11px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-sessions {
+  margin-top: 10px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-session {
+  padding-top: 10px;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-times > div {
+  grid-template-columns: 105px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-times {
+  gap: 0;
+  margin: 10px 0;
+  padding: 0;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-times > div:last-child {
+  border-bottom: 0;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-times dd {
+  text-align: left;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-session button {
+  min-height: 44px;
+  width: auto;
+  max-width: 100%;
+  padding: 9px 12px;
+  font-size: 0.72rem;
+  white-space: normal;
+}
+[data-dashboard='student'] #studentAttendanceSummary .student-summary-pagination {
+  margin-top: 12px;
+}
+@media (max-width: 650px) {
+  [data-dashboard='student'] .student-profile-groups-grid,
+  [data-dashboard='student'] .student-profile-personal dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-dashboard='student'] .student-profile-page .student-profile-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-dashboard='student'] .student-profile-page #editStudentProfile {
+    justify-self: start;
+    margin-left: 57px;
+  }
+  [data-dashboard='student'] #studentAttendanceSummary .student-summary-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-dashboard='student'] #studentAttendanceSummary .student-summary-filters :is(input, select) {
+    font-size: max(16px, 0.72rem);
+  }
+  [data-dashboard='student'] #studentAttendanceSummary .student-summary-month {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  [data-dashboard='student']
+    #studentAttendanceSummary
+    .student-summary-filters
+    > label:nth-of-type(3) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  [data-dashboard='student']
+    #studentAttendanceSummary
+    .student-summary-filters
+    > label:nth-of-type(2) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  [data-dashboard='student'] #studentAttendanceSummary .student-summary-apply {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  [data-dashboard='student'] #studentAttendanceSummary .student-summary-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 380px) {
+  [data-dashboard='student'] .grouped-history-card,
+  [data-dashboard='student'] .student-profile-compact {
+    padding: 14px;
+  }
+  [data-dashboard='student'] .grouped-history-card .history-attendance-step {
+    grid-template-columns: 20px minmax(60px, 0.7fr) minmax(0, 1.3fr);
+    gap: 7px;
+  }
+  [data-dashboard='student'] .student-profile-page .student-profile-row {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+}

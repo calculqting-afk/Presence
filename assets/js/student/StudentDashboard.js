@@ -1457,16 +1457,18 @@ export class StudentDashboard {
     const fineCount = dashboard.fines.length;
     const row = (label, value, className = '') =>
       `<div class="student-profile-row ${className}"><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`;
-    const group = (title, rows) =>
-      `<section class="student-profile-group" aria-label="${title}"><h4>${title}</h4><dl>${rows.join('')}</dl></section>`;
+    const group = (title, rows, className = '') =>
+      `<section class="student-profile-group ${className}" aria-label="${title}"><h4>${title}</h4><dl>${rows.join('')}</dl></section>`;
     container.innerHTML = `<article class="student-profile-card student-profile-compact">
       <header class="student-profile-header">
         <div class="student-profile-identity"><div class="profile-avatar">${profileVisual}</div><div class="student-profile-name"><span class="badge green student-profile-active">Active</span><h3>${escapeHtml(fullName)}</h3><p>Student ID <strong>${escapeHtml(dashboard.studentProfile.accountId)}</strong></p></div></div>
         <button class="primary-button" type="button" id="editStudentProfile">Edit profile</button>
       </header>
-      ${group('Academic information', [row('Course', dashboard.studentProfile.course || 'Not assigned'), row('Section', dashboard.studentProfile.section || 'Not assigned')])}
-      ${group('Personal information', [row('Gender', GenderPolicy.label(dashboard.studentProfile.gender)), row('Birthday', formatBirthday(dashboard.studentProfile.birthday)), row('Age', ageLabel(dashboard.studentProfile.birthday)), row('Hometown', hometownLabel(dashboard.studentProfile))])}
-      ${group('Contact information', [row('Phone', dashboard.studentProfile.phone || 'Not provided', 'student-profile-phone'), row('Email', dashboard.studentProfile.email || 'Not provided', 'student-profile-email')])}
+      <div class="student-profile-groups-grid">
+        ${group('Academic information', [row('Course', dashboard.studentProfile.course || 'Not assigned'), row('Section', dashboard.studentProfile.section || 'Not assigned')])}
+        ${group('Contact information', [row('Phone', dashboard.studentProfile.phone || 'Not provided', 'student-profile-phone'), row('Email', dashboard.studentProfile.email || 'Not provided', 'student-profile-email')])}
+        ${group('Personal information', [row('Gender', GenderPolicy.label(dashboard.studentProfile.gender)), row('Birthday', formatBirthday(dashboard.studentProfile.birthday)), row('Age', ageLabel(dashboard.studentProfile.birthday)), row('Hometown', hometownLabel(dashboard.studentProfile), 'student-profile-hometown')], 'student-profile-personal')}
+      </div>
       <footer class="student-profile-actions"><button class="outline-button" type="button" id="checkStudentFines"><span>Attendance fines${fineCount ? ` (${fineCount})` : ''}<small>View your fine details</small></span><span aria-hidden="true">→</span></button></footer>
     </article>`;
   }
