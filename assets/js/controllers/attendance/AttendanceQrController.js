@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { PasswordResetApi } from '../accounts/PasswordResetApi.js';
 import { QrCodeLoader } from './QrCodeLoader.js';
 import { AttendanceViews } from './AttendanceViews.js';
@@ -162,217 +163,232 @@ export class AttendanceQrController {
     button.disabled = false;
   }
   async generate({ force = false } = {}) {
-    if (!this.dialog || this.generating) return;
-    // Keep the last usable code and its expiry timer until a replacement is ready.
-    if (
-      !this.downloadData ||
-      this.downloadData.deadline <= Date.now() ||
-      this.cachedQr?.uid !== this.getUser()?.uid
-    )
-      this.reset();
-    const generation = this.generation,
-      dialog = this.dialog,
-      button = this.field('[data-qr-refresh]');
-    this.generating = true;
-    button.disabled = true;
-    button.textContent = 'Loading…';
-    this.status('Generating your secure QR…');
-    try {
-      const user = this.getUser(),
-        claims = (await user?.getIdTokenResult?.())?.claims;
-      if (this.dialog !== dialog || generation !== this.generation) return;
-      const session = claims?.presenceSession
-        ? `${claims.presenceSession}:${claims.presenceAuthTime ?? claims.auth_time}`
-        : null;
-      let stored;
-      if (session)
+    return withButtonProgress(
+      () => this.field('[data-qr-refresh]'),
+      async () => {
+        if (!this.dialog || this.generating) return;
+        // Keep the last usable code and its expiry timer until a replacement is ready.
+        if (
+          !this.downloadData ||
+          this.downloadData.deadline <= Date.now() ||
+          this.cachedQr?.uid !== this.getUser()?.uid
+        )
+          this.reset();
+        const generation = this.generation,
+          dialog = this.dialog,
+          button = this.field('[data-qr-refresh]');
+        this.generating = true;
+        button.disabled = true;
+        button.textContent = 'Loading…';
+        this.status('Generating your secure QR…');
         try {
-          stored = JSON.parse(
-            this.window.sessionStorage?.getItem('presence.attendanceQr.v2') || 'null'
-          );
-        } catch {}
-      const candidate = this.cachedQr || stored;
-      const reusable =
-        candidate?.uid === user?.uid &&
-        candidate.session === session &&
-        Number.isFinite(candidate.deadline) &&
-        candidate.deadline > Date.now() &&
-        candidate.deadline <= Date.now() + 1800000 &&
-        typeof candidate.result?.token === 'string' &&
-        Number.isFinite(candidate.result.expiresAt) &&
-        candidate.result.expiresAt - candidate.result.serverNow <= 1800000 &&
-        candidate.result.student?.name &&
-        candidate.result.student?.studentId
-          ? candidate
-          : null;
-      const cached = force ? null : reusable;
-      if (!reusable && session)
-        try {
-          this.window.sessionStorage?.removeItem('presence.attendanceQr.v2');
-        } catch {}
-      const [result, factory] = await Promise.all([
-        cached ? cached.result : this.api.call('/v1/student/attendance-qr', user, {}),
-        cached?.factory ||
-          new QrCodeLoader({ document: this.document, window: this.window }).load(),
-      ]);
-      if (this.dialog !== dialog || generation !== this.generation) return;
-      const code = factory(0, 'M');
-      code.addData(result.token);
-      code.make();
-      const svg = code.createSvgTag({ cellSize: 5, margin: 4, scalable: true });
-      this.window.clearInterval(this.expiryTimer);
-      this.field('[data-qr-code]').innerHTML = svg;
-      this.field('[data-qr-code] svg')?.setAttribute('aria-label', 'Temporary attendance QR');
-      const deadline = cached?.deadline ?? Date.now() + result.expiresAt - result.serverNow;
-      this.cachedQr = { uid: user?.uid, session, result, factory, deadline };
-      if (session)
-        try {
-          this.window.sessionStorage?.setItem(
-            'presence.attendanceQr.v2',
-            JSON.stringify({ uid: user.uid, session, result, deadline })
-          );
-        } catch {
-          /* Restricted storage falls back to the in-memory QR. */
-        }
-      this.downloadData = { code, student: result.student, expiresAt: result.expiresAt, deadline };
-      this.field('[data-qr-identity]').innerHTML =
-        `<strong>${this.escapeHtml(result.student.name)}</strong><span>Student ID · ${this.escapeHtml(result.student.studentId)}</span>`;
-      this.field('[data-qr-download]').disabled = Boolean(this.downloading);
-      this.status(force ? 'New QR ready to scan.' : 'Ready to scan.');
-      const tick = () => {
-        const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-        this.field('[data-qr-countdown]').textContent =
-          `New QR in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-        if (!seconds) {
+          const user = this.getUser(),
+            claims = (await user?.getIdTokenResult?.())?.claims;
+          if (this.dialog !== dialog || generation !== this.generation) return;
+          const session = claims?.presenceSession
+            ? `${claims.presenceSession}:${claims.presenceAuthTime ?? claims.auth_time}`
+            : null;
+          let stored;
+          if (session)
+            try {
+              stored = JSON.parse(
+                this.window.sessionStorage?.getItem('presence.attendanceQr.v2') || 'null'
+              );
+            } catch {}
+          const candidate = this.cachedQr || stored;
+          const reusable =
+            candidate?.uid === user?.uid &&
+            candidate.session === session &&
+            Number.isFinite(candidate.deadline) &&
+            candidate.deadline > Date.now() &&
+            candidate.deadline <= Date.now() + 1800000 &&
+            typeof candidate.result?.token === 'string' &&
+            Number.isFinite(candidate.result.expiresAt) &&
+            candidate.result.expiresAt - candidate.result.serverNow <= 1800000 &&
+            candidate.result.student?.name &&
+            candidate.result.student?.studentId
+              ? candidate
+              : null;
+          const cached = force ? null : reusable;
+          if (!reusable && session)
+            try {
+              this.window.sessionStorage?.removeItem('presence.attendanceQr.v2');
+            } catch {}
+          const [result, factory] = await Promise.all([
+            cached ? cached.result : this.api.call('/v1/student/attendance-qr', user, {}),
+            cached?.factory ||
+              new QrCodeLoader({ document: this.document, window: this.window }).load(),
+          ]);
+          if (this.dialog !== dialog || generation !== this.generation) return;
+          const code = factory(0, 'M');
+          code.addData(result.token);
+          code.make();
+          const svg = code.createSvgTag({ cellSize: 5, margin: 4, scalable: true });
           this.window.clearInterval(this.expiryTimer);
-          this.field('[data-qr-code]').replaceChildren();
-          this.field('[data-qr-download]').disabled = true;
-          this.downloadData = null;
-          if (!this.document.hidden) void this.generate();
+          this.field('[data-qr-code]').innerHTML = svg;
+          this.field('[data-qr-code] svg')?.setAttribute('aria-label', 'Temporary attendance QR');
+          const deadline = cached?.deadline ?? Date.now() + result.expiresAt - result.serverNow;
+          this.cachedQr = { uid: user?.uid, session, result, factory, deadline };
+          if (session)
+            try {
+              this.window.sessionStorage?.setItem(
+                'presence.attendanceQr.v2',
+                JSON.stringify({ uid: user.uid, session, result, deadline })
+              );
+            } catch {
+              /* Restricted storage falls back to the in-memory QR. */
+            }
+          this.downloadData = {
+            code,
+            student: result.student,
+            expiresAt: result.expiresAt,
+            deadline,
+          };
+          this.field('[data-qr-identity]').innerHTML =
+            `<strong>${this.escapeHtml(result.student.name)}</strong><span>Student ID · ${this.escapeHtml(result.student.studentId)}</span>`;
+          this.field('[data-qr-download]').disabled = Boolean(this.downloading);
+          this.status(force ? 'New QR ready to scan.' : 'Ready to scan.');
+          const tick = () => {
+            const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+            this.field('[data-qr-countdown]').textContent =
+              `New QR in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+            if (!seconds) {
+              this.window.clearInterval(this.expiryTimer);
+              this.field('[data-qr-code]').replaceChildren();
+              this.field('[data-qr-download]').disabled = true;
+              this.downloadData = null;
+              if (!this.document.hidden) void this.generate();
+            }
+          };
+          tick();
+          this.expiryTimer = this.window.setInterval(tick, 1000);
+        } catch (error) {
+          if (this.dialog === dialog && generation === this.generation)
+            this.status(
+              this.downloadData?.deadline > Date.now()
+                ? `${error.message} Your current QR is still valid.`
+                : error.message,
+              true
+            );
+        } finally {
+          this.generating = false;
+          if (this.dialog === dialog) {
+            button.disabled = false;
+            button.textContent = 'Retry';
+          }
+          if (this.dialog && generation !== this.generation && !this.admin && !this.document.hidden)
+            void this.generate();
         }
-      };
-      tick();
-      this.expiryTimer = this.window.setInterval(tick, 1000);
-    } catch (error) {
-      if (this.dialog === dialog && generation === this.generation)
-        this.status(
-          this.downloadData?.deadline > Date.now()
-            ? `${error.message} Your current QR is still valid.`
-            : error.message,
-          true
-        );
-    } finally {
-      this.generating = false;
-      if (this.dialog === dialog) {
-        button.disabled = false;
-        button.textContent = 'Retry';
       }
-      if (this.dialog && generation !== this.generation && !this.admin && !this.document.hidden)
-        void this.generate();
-    }
+    );
   }
   async download() {
-    const displayed = this.downloadData;
-    const dialog = this.dialog,
-      user = this.getUser();
-    if (!displayed || displayed.deadline <= Date.now() || this.downloading) {
-      if (!this.downloading) this.status('Your QR expired. Wait for the new code.', true);
-      return;
-    }
-    const button = this.field('[data-qr-download]');
-    this.downloading = true;
-    button.disabled = true;
-    try {
-      // Mint a separate short-lived token without changing the displayed QR or timer.
-      const result = await this.api.call('/v1/student/attendance-qr', user, { download: true });
-      if (this.dialog !== dialog || this.getUser()?.uid !== user?.uid) return;
-      const factory = await new QrCodeLoader({
-        document: this.document,
-        window: this.window,
-      }).load();
-      if (this.dialog !== dialog || this.getUser()?.uid !== user?.uid) return;
-      const code = factory(0, 'M');
-      code.addData(result.token);
-      code.make();
-      const data = { code, student: result.student, expiresAt: result.expiresAt };
-      const canvas = this.document.createElement('canvas'),
-        scale = 8,
-        margin = 4;
-      const modules = data.code.getModuleCount(),
-        size = (modules + margin * 2) * scale;
-      canvas.width = Math.max(640, size + 64);
-      canvas.height = size + 230;
-      const context = canvas.getContext('2d');
-      if (!context) throw Error('Image download is unavailable on this device.');
-      context.fillStyle = '#fff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.fillStyle = '#142742';
-      context.textAlign = 'center';
-      context.font = 'bold 26px sans-serif';
-      context.fillText('Presence · Attendance QR', canvas.width / 2, 42);
-      context.font = '22px sans-serif';
-      context.fillText(data.student.name, canvas.width / 2, 78, canvas.width - 48);
-      context.fillText(data.student.studentId, canvas.width / 2, 110);
-      const left = Math.floor((canvas.width - size) / 2) + margin * scale,
-        top = 130 + margin * scale;
-      context.fillStyle = '#000';
-      for (let row = 0; row < modules; row++)
-        for (let col = 0; col < modules; col++) {
-          if (data.code.isDark(row, col))
-            context.fillRect(left + col * scale, top + row * scale, scale, scale);
+    return withButtonProgress(
+      () => this.field('[data-qr-download]'),
+      async () => {
+        const displayed = this.downloadData;
+        const dialog = this.dialog,
+          user = this.getUser();
+        if (!displayed || displayed.deadline <= Date.now() || this.downloading) {
+          if (!this.downloading) this.status('Your QR expired. Wait for the new code.', true);
+          return;
         }
-      context.font = '18px sans-serif';
-      context.fillText(
-        'Expires: ' +
-          new Date(data.expiresAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) +
-          ' (PH)',
-        canvas.width / 2,
-        size + 170,
-        canvas.width - 36
-      );
-      context.fillText(
-        'Keep private. Show to an attendance administrator.',
-        canvas.width / 2,
-        size + 202,
-        canvas.width - 36
-      );
-      const filename =
-        'Presence-QR-' + data.student.studentId.replace(/[^A-Za-z0-9_-]/g, '-') + '.png';
-      const image = canvas.toDataURL('image/png');
-      if (this.window.PresenceNative?.isNative) {
-        if (!this.window.PresenceNative.attendanceQrImage?.save)
-          throw Error('Update the APK to download QR images.');
-        const result = await this.window.PresenceNative.attendanceQrImage.save({
-          base64: image.split(',')[1],
-          filename,
-        });
-        this.showToast(
-          result.cancelled ? 'Download cancelled' : 'QR saved',
-          result.cancelled
-            ? 'No image was saved.'
-            : result.album === 'Pictures/Presence'
-              ? 'Saved to Photos / Gallery · Pictures/Presence. The QR expires at the time shown.'
-              : 'The downloaded QR expires at the time shown on the image.'
-        );
-      } else {
-        const link = this.document.createElement('a');
-        link.href = image;
-        link.download = filename;
-        this.document.body.append(link);
-        link.click();
-        link.remove();
-        this.showToast(
-          'QR download started',
-          'The downloaded QR expires at the time shown on the image.'
-        );
+        const button = this.field('[data-qr-download]');
+        this.downloading = true;
+        button.disabled = true;
+        try {
+          // Mint a separate short-lived token without changing the displayed QR or timer.
+          const result = await this.api.call('/v1/student/attendance-qr', user, { download: true });
+          if (this.dialog !== dialog || this.getUser()?.uid !== user?.uid) return;
+          const factory = await new QrCodeLoader({
+            document: this.document,
+            window: this.window,
+          }).load();
+          if (this.dialog !== dialog || this.getUser()?.uid !== user?.uid) return;
+          const code = factory(0, 'M');
+          code.addData(result.token);
+          code.make();
+          const data = { code, student: result.student, expiresAt: result.expiresAt };
+          const canvas = this.document.createElement('canvas'),
+            scale = 8,
+            margin = 4;
+          const modules = data.code.getModuleCount(),
+            size = (modules + margin * 2) * scale;
+          canvas.width = Math.max(640, size + 64);
+          canvas.height = size + 230;
+          const context = canvas.getContext('2d');
+          if (!context) throw Error('Image download is unavailable on this device.');
+          context.fillStyle = '#fff';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = '#142742';
+          context.textAlign = 'center';
+          context.font = 'bold 26px sans-serif';
+          context.fillText('Presence · Attendance QR', canvas.width / 2, 42);
+          context.font = '22px sans-serif';
+          context.fillText(data.student.name, canvas.width / 2, 78, canvas.width - 48);
+          context.fillText(data.student.studentId, canvas.width / 2, 110);
+          const left = Math.floor((canvas.width - size) / 2) + margin * scale,
+            top = 130 + margin * scale;
+          context.fillStyle = '#000';
+          for (let row = 0; row < modules; row++)
+            for (let col = 0; col < modules; col++) {
+              if (data.code.isDark(row, col))
+                context.fillRect(left + col * scale, top + row * scale, scale, scale);
+            }
+          context.font = '18px sans-serif';
+          context.fillText(
+            'Expires: ' +
+              new Date(data.expiresAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) +
+              ' (PH)',
+            canvas.width / 2,
+            size + 170,
+            canvas.width - 36
+          );
+          context.fillText(
+            'Keep private. Show to an attendance administrator.',
+            canvas.width / 2,
+            size + 202,
+            canvas.width - 36
+          );
+          const filename =
+            'Presence-QR-' + data.student.studentId.replace(/[^A-Za-z0-9_-]/g, '-') + '.png';
+          const image = canvas.toDataURL('image/png');
+          if (this.window.PresenceNative?.isNative) {
+            if (!this.window.PresenceNative.attendanceQrImage?.save)
+              throw Error('Update the APK to download QR images.');
+            const result = await this.window.PresenceNative.attendanceQrImage.save({
+              base64: image.split(',')[1],
+              filename,
+            });
+            this.showToast(
+              result.cancelled ? 'Download cancelled' : 'QR saved',
+              result.cancelled
+                ? 'No image was saved.'
+                : result.album === 'Pictures/Presence'
+                  ? 'Saved to Photos / Gallery · Pictures/Presence. The QR expires at the time shown.'
+                  : 'The downloaded QR expires at the time shown on the image.'
+            );
+          } else {
+            const link = this.document.createElement('a');
+            link.href = image;
+            link.download = filename;
+            this.document.body.append(link);
+            link.click();
+            link.remove();
+            this.showToast(
+              'QR download started',
+              'The downloaded QR expires at the time shown on the image.'
+            );
+          }
+        } catch (error) {
+          this.showToast('QR download unavailable', error.message);
+        } finally {
+          this.downloading = false;
+          if (this.dialog === dialog && this.downloadData?.deadline > Date.now())
+            this.field('[data-qr-download]').disabled = false;
+        }
       }
-    } catch (error) {
-      this.showToast('QR download unavailable', error.message);
-    } finally {
-      this.downloading = false;
-      if (this.dialog === dialog && this.downloadData?.deadline > Date.now())
-        this.field('[data-qr-download]').disabled = false;
-    }
+    );
   }
   async decoder() {
     if (this.window.jsQR) return this.window.jsQR;
@@ -396,177 +412,193 @@ export class AttendanceQrController {
     return this.decoderPending;
   }
   async startCamera() {
-    if (!this.dialog || this.starting || this.confirming || !this.selection().eventId) return;
-    this.reset();
-    const generation = this.generation,
-      dialog = this.dialog;
-    this.starting = true;
-    const button = this.field('[data-qr-camera]');
-    button.disabled = true;
-    this.status('Allow camera access to scan the student’s QR.');
-    try {
-      if (!this.window.navigator.mediaDevices?.getUserMedia)
-        throw Error('Camera scanning requires HTTPS and camera permission.');
-      const decodeQr = await this.decoder();
-      if (this.dialog !== dialog || generation !== this.generation) return;
-      const stream = await this.window.navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-        },
-      });
-      if (this.dialog !== dialog || generation !== this.generation) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      this.stream = stream;
-      const video = this.field('[data-qr-video]');
-      video.srcObject = stream;
-      video.hidden = false;
-      await video.play();
-      const canvas = this.document.createElement('canvas'),
-        context = canvas.getContext('2d', { willReadFrequently: true });
-      if (!context) throw Error('The scanner could not access camera frames.');
-      this.status('Point the camera at the student’s QR.');
-      const frame = () => {
-        if (this.dialog !== dialog || generation !== this.generation || !this.stream) return;
+    return withButtonProgress(
+      () => this.field('[data-qr-camera]'),
+      async () => {
+        if (!this.dialog || this.starting || this.confirming || !this.selection().eventId) return;
+        this.reset();
+        const generation = this.generation,
+          dialog = this.dialog;
+        this.starting = true;
+        const button = this.field('[data-qr-camera]');
+        button.disabled = true;
+        this.status('Allow camera access to scan the student’s QR.');
         try {
-          if (video.readyState >= 2 && video.videoWidth) {
-            const ratio = Math.min(1, 640 / video.videoWidth);
-            canvas.width = Math.round(video.videoWidth * ratio);
-            canvas.height = Math.round(video.videoHeight * ratio);
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const image = context.getImageData(0, 0, canvas.width, canvas.height);
-            const code = decodeQr(image.data, image.width, image.height, {
-              inversionAttempts: 'dontInvert',
-            });
-            if (code?.data) {
-              this.stopCamera();
-              void this.scan(code.data);
-              return;
-            }
+          if (!this.window.navigator.mediaDevices?.getUserMedia)
+            throw Error('Camera scanning requires HTTPS and camera permission.');
+          const decodeQr = await this.decoder();
+          if (this.dialog !== dialog || generation !== this.generation) return;
+          const stream = await this.window.navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+            },
+          });
+          if (this.dialog !== dialog || generation !== this.generation) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
           }
-          this.frameTimer = this.window.setTimeout(frame, 200);
-        } catch {
-          this.stopCamera();
-          this.status('Camera scanning stopped. Start the camera to retry.', true);
+          this.stream = stream;
+          const video = this.field('[data-qr-video]');
+          video.srcObject = stream;
+          video.hidden = false;
+          await video.play();
+          const canvas = this.document.createElement('canvas'),
+            context = canvas.getContext('2d', { willReadFrequently: true });
+          if (!context) throw Error('The scanner could not access camera frames.');
+          this.status('Point the camera at the student’s QR.');
+          const frame = () => {
+            if (this.dialog !== dialog || generation !== this.generation || !this.stream) return;
+            try {
+              if (video.readyState >= 2 && video.videoWidth) {
+                const ratio = Math.min(1, 640 / video.videoWidth);
+                canvas.width = Math.round(video.videoWidth * ratio);
+                canvas.height = Math.round(video.videoHeight * ratio);
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const image = context.getImageData(0, 0, canvas.width, canvas.height);
+                const code = decodeQr(image.data, image.width, image.height, {
+                  inversionAttempts: 'dontInvert',
+                });
+                if (code?.data) {
+                  this.stopCamera();
+                  void this.scan(code.data);
+                  return;
+                }
+              }
+              this.frameTimer = this.window.setTimeout(frame, 200);
+            } catch {
+              this.stopCamera();
+              this.status('Camera scanning stopped. Start the camera to retry.', true);
+            }
+          };
+          frame();
+        } catch (error) {
+          if (this.dialog === dialog && generation === this.generation) {
+            this.stopCamera();
+            this.status(
+              error.name === 'NotAllowedError'
+                ? 'Camera access was denied. Enable camera permission for Presence, then retry.'
+                : error.message,
+              true
+            );
+          }
+        } finally {
+          this.starting = false;
+          if (this.dialog === dialog) button.disabled = false;
         }
-      };
-      frame();
-    } catch (error) {
-      if (this.dialog === dialog && generation === this.generation) {
-        this.stopCamera();
-        this.status(
-          error.name === 'NotAllowedError'
-            ? 'Camera access was denied. Enable camera permission for Presence, then retry.'
-            : error.message,
-          true
-        );
       }
-    } finally {
-      this.starting = false;
-      if (this.dialog === dialog) button.disabled = false;
-    }
+    );
   }
   async scan(token) {
-    const generation = this.generation,
-      dialog = this.dialog,
-      selection = this.selection();
-    this.status('Verifying student and attendance session…');
-    const button = this.field('[data-qr-camera]');
-    button.disabled = true;
-    try {
-      const result = await this.api.call('/v1/admin/attendance-qr/preview', this.getUser(), {
-        ...selection,
-        token,
-      });
-      if (this.dialog !== dialog || generation !== this.generation) return;
-      if (result.existing) {
-        this.status(
-          selection.action === 'during'
-            ? 'During attendance already confirmed. No attendance was changed.'
-            : selection.action === 'in'
-              ? 'Already checked in. No attendance was changed.'
-              : 'Already checked out. No attendance was changed.'
-        );
-        return;
-      }
-      this.preview = { ...result, ...selection };
-      const deadline = Date.now() + result.expiresAt - result.serverNow;
-      const e = this.escapeHtml,
-        panel = this.field('[data-qr-confirmation]');
-      panel.hidden = false;
-      panel.innerHTML = `<h3>Is this the student in front of you?</h3><div class="attendance-qr-person"><div data-qr-photo></div><div><strong>${e(result.student.name)}</strong><p>${e(result.student.studentId)}</p><p>${e(result.student.course)} · Section ${e(result.student.section)}</p></div></div><p><strong>${e(result.event.name)}</strong> · ${e(result.event.date)} · ${selection.action === 'during' ? 'During attendance' : selection.action === 'in' ? 'Check-in' : 'Check-out'}</p><label class="attendance-qr-verify"><input type="checkbox" data-qr-verified> I verified this student in person.</label><p data-qr-confirm-countdown></p><div class="button-row"><button class="outline-button" type="button" data-qr-cancel>Cancel</button><button class="primary-button" type="button" data-qr-save disabled>Confirm ${selection.action === 'during' ? 'during attendance' : selection.action === 'in' ? 'check-in' : 'check-out'}</button></div>`;
-      if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(result.student.photo)) {
-        const img = this.document.createElement('img');
-        img.src = result.student.photo;
-        img.alt = 'Student profile photo';
-        this.field('[data-qr-photo]').append(img);
-      } else this.field('[data-qr-photo]').textContent = 'No photo—verify Student ID';
-      this.field('[data-qr-verified]').onchange = () => {
-        this.field('[data-qr-save]').disabled =
-          !this.field('[data-qr-verified]').checked || Date.now() >= deadline;
-      };
-      this.field('[data-qr-cancel]').onclick = () => this.reset();
-      this.field('[data-qr-save]').onclick = () => void this.confirm();
-      this.status('Verify the student’s identity before confirming.');
-      const tick = () => {
-        if (!this.preview) return;
-        const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-        this.field('[data-qr-confirm-countdown]').textContent =
-          `Confirmation expires in ${seconds}s`;
-        if (!seconds) {
-          this.field('[data-qr-save]').disabled = true;
-          this.status('Confirmation expired. Scan again.', true);
-          this.window.clearInterval(this.expiryTimer);
+    return withButtonProgress(
+      () => this.field('[data-qr-camera]'),
+      async () => {
+        const generation = this.generation,
+          dialog = this.dialog,
+          selection = this.selection();
+        this.status('Verifying student and attendance session…');
+        const button = this.field('[data-qr-camera]');
+        button.disabled = true;
+        try {
+          const result = await this.api.call('/v1/admin/attendance-qr/preview', this.getUser(), {
+            ...selection,
+            token,
+          });
+          if (this.dialog !== dialog || generation !== this.generation) return;
+          if (result.existing) {
+            this.status(
+              selection.action === 'during'
+                ? 'During attendance already confirmed. No attendance was changed.'
+                : selection.action === 'in'
+                  ? 'Already checked in. No attendance was changed.'
+                  : 'Already checked out. No attendance was changed.'
+            );
+            return;
+          }
+          this.preview = { ...result, ...selection };
+          const deadline = Date.now() + result.expiresAt - result.serverNow;
+          const e = this.escapeHtml,
+            panel = this.field('[data-qr-confirmation]');
+          panel.hidden = false;
+          panel.innerHTML = `<h3>Is this the student in front of you?</h3><div class="attendance-qr-person"><div data-qr-photo></div><div><strong>${e(result.student.name)}</strong><p>${e(result.student.studentId)}</p><p>${e(result.student.course)} · Section ${e(result.student.section)}</p></div></div><p><strong>${e(result.event.name)}</strong> · ${e(result.event.date)} · ${selection.action === 'during' ? 'During attendance' : selection.action === 'in' ? 'Check-in' : 'Check-out'}</p><label class="attendance-qr-verify"><input type="checkbox" data-qr-verified> I verified this student in person.</label><p data-qr-confirm-countdown></p><div class="button-row"><button class="outline-button" type="button" data-qr-cancel>Cancel</button><button class="primary-button" type="button" data-qr-save disabled>Confirm ${selection.action === 'during' ? 'during attendance' : selection.action === 'in' ? 'check-in' : 'check-out'}</button></div>`;
+          if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(result.student.photo)) {
+            const img = this.document.createElement('img');
+            img.src = result.student.photo;
+            img.alt = 'Student profile photo';
+            this.field('[data-qr-photo]').append(img);
+          } else this.field('[data-qr-photo]').textContent = 'No photo—verify Student ID';
+          this.field('[data-qr-verified]').onchange = () => {
+            this.field('[data-qr-save]').disabled =
+              !this.field('[data-qr-verified]').checked || Date.now() >= deadline;
+          };
+          this.field('[data-qr-cancel]').onclick = () => this.reset();
+          this.field('[data-qr-save]').onclick = () => void this.confirm();
+          this.status('Verify the student’s identity before confirming.');
+          const tick = () => {
+            if (!this.preview) return;
+            const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+            this.field('[data-qr-confirm-countdown]').textContent =
+              `Confirmation expires in ${seconds}s`;
+            if (!seconds) {
+              this.field('[data-qr-save]').disabled = true;
+              this.status('Confirmation expired. Scan again.', true);
+              this.window.clearInterval(this.expiryTimer);
+            }
+          };
+          tick();
+          this.expiryTimer = this.window.setInterval(tick, 1000);
+        } catch (error) {
+          if (this.dialog === dialog && generation === this.generation)
+            this.status(error.message, true);
+        } finally {
+          if (this.dialog === dialog) button.disabled = false;
         }
-      };
-      tick();
-      this.expiryTimer = this.window.setInterval(tick, 1000);
-    } catch (error) {
-      if (this.dialog === dialog && generation === this.generation)
-        this.status(error.message, true);
-    } finally {
-      if (this.dialog === dialog) button.disabled = false;
-    }
+      }
+    );
   }
   async confirm() {
-    if (this.confirming || !this.preview || !this.field('[data-qr-verified]').checked) return;
-    const { eventId, action, confirmation } = this.preview,
-      generation = this.generation,
-      dialog = this.dialog;
-    this.confirming = true;
-    for (const element of dialog.querySelectorAll('button, select, input')) element.disabled = true;
-    this.status('Saving verified attendance…');
-    try {
-      const result = await this.api.call('/v1/admin/attendance-qr/confirm', this.getUser(), {
-        eventId,
-        action,
-        confirmation,
-      });
-      if (this.dialog !== dialog || generation !== this.generation) return;
-      this.reset();
-      const message = result.saved
-        ? `${result.student.name}: ${action === 'during' ? 'during attendance' : action === 'in' ? 'check-in' : 'check-out'} recorded.`
-        : 'Attendance was already recorded. No duplicate was created.';
-      this.status(message);
-      this.showToast(result.saved ? 'Attendance recorded' : 'Already recorded', message);
-    } catch (error) {
-      if (this.dialog === dialog && generation === this.generation) {
-        this.reset();
-        this.status(
-          `${error.message} Attendance is not confirmed here. Scan again to check the saved status before retrying.`,
-          true
-        );
-      }
-    } finally {
-      this.confirming = false;
-      if (this.dialog === dialog)
+    return withButtonProgress(
+      () => this.field('[data-qr-save]'),
+      async () => {
+        if (this.confirming || !this.preview || !this.field('[data-qr-verified]').checked) return;
+        const { eventId, action, confirmation } = this.preview,
+          generation = this.generation,
+          dialog = this.dialog;
+        this.confirming = true;
         for (const element of dialog.querySelectorAll('button, select, input'))
-          element.disabled = false;
-    }
+          element.disabled = true;
+        this.status('Saving verified attendance…');
+        try {
+          const result = await this.api.call('/v1/admin/attendance-qr/confirm', this.getUser(), {
+            eventId,
+            action,
+            confirmation,
+          });
+          if (this.dialog !== dialog || generation !== this.generation) return;
+          this.reset();
+          const message = result.saved
+            ? `${result.student.name}: ${action === 'during' ? 'during attendance' : action === 'in' ? 'check-in' : 'check-out'} recorded.`
+            : 'Attendance was already recorded. No duplicate was created.';
+          this.status(message);
+          this.showToast(result.saved ? 'Attendance recorded' : 'Already recorded', message);
+        } catch (error) {
+          if (this.dialog === dialog && generation === this.generation) {
+            this.reset();
+            this.status(
+              `${error.message} Attendance is not confirmed here. Scan again to check the saved status before retrying.`,
+              true
+            );
+          }
+        } finally {
+          this.confirming = false;
+          if (this.dialog === dialog)
+            for (const element of dialog.querySelectorAll('button, select, input'))
+              element.disabled = false;
+        }
+      }
+    );
   }
   stopCamera() {
     this.window.clearTimeout(this.frameTimer);

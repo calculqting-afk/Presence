@@ -449,22 +449,62 @@ body[data-dashboard='admin'] .admin-suite-view .admin-profile-facts dd {
   margin: 4px 0 0;
   font-size: 0.78rem;
 }
-body[data-dashboard='admin'] .admin-suite-view .admin-profile-editor {
-  padding-top: 12px;
+body[data-dashboard='admin'] .admin-suite-view :is(.admin-profile-overview, .admin-profile-editor) {
+  max-width: 650px;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-facts > div {
+  padding: 12px 0;
   border-top: 1px solid var(--line);
 }
-body[data-dashboard='admin'] .admin-suite-view .admin-profile-editor > summary {
-  display: list-item;
-  list-style-position: inside;
-  width: fit-content;
-  background: var(--blue);
-  color: var(--button-text, #fff);
-  padding: 10px 16px;
-  border-radius: 9px;
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-back {
+  margin-bottom: 14px;
   min-height: 44px;
+  padding: 0;
 }
-body[data-dashboard='admin'] .admin-suite-view .admin-profile-editor[open] > summary {
-  margin-bottom: 16px;
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-editor .profile-photo-control {
+  padding: 12px 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-photo-picker {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 7px;
+  cursor: pointer;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-photo-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-photo-picker:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-fixed-email {
+  padding: 14px 0;
+  margin-top: 14px;
+  border-block: 1px solid var(--line);
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-fixed-email input:disabled {
+  opacity: 1;
+  background: transparent;
+  border: 0;
+  padding-inline: 0;
+}
+body[data-dashboard='admin'] .admin-suite-view .admin-profile-editor .form-actions {
+  justify-content: flex-end;
 }
 body[data-dashboard='admin'] .admin-suite-view .profile-photo-preview {
   width: 58px;
@@ -502,6 +542,79 @@ body[data-dashboard='admin'] .admin-suite-view .activity-history-reason {
   border-radius: 0;
   background: transparent;
   font-size: 0.75rem;
+}
+.correction-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.correction-review-actions .primary-button {
+  flex: 1 1 160px;
+}
+.correction-decline-toggle,
+.correction-decline-confirm {
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.correction-decline-toggle {
+  background: var(--red-soft);
+  color: var(--red);
+  border: 1px solid var(--line);
+}
+.correction-decline-panel {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.correction-decline-panel[hidden] {
+  display: none;
+}
+.correction-decline-heading strong {
+  font-size: 0.83rem;
+}
+.correction-decline-heading p,
+.correction-decline-note {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  margin: 4px 0 12px;
+}
+.correction-decline-required {
+  float: right;
+  font-size: 0.63rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+.correction-decline-form textarea {
+  min-height: 100px;
+}
+.correction-decline-help {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.63rem;
+  margin: 6px 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+.correction-decline-actions {
+  display: flex;
+  gap: 9px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.correction-decline-confirm {
+  background: var(--red-soft);
+  color: var(--red);
+  border: 1px solid var(--red);
+}
+.correction-decline-confirm:disabled {
+  opacity: 0.5;
 }
 @media (max-width: 1000px) {
   body[data-dashboard='admin'] .admin-suite-view .survey-layout {

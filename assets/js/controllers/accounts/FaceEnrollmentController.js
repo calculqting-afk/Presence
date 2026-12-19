@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { assessFace, FaceCaptureChallenge } from '../../core/accounts/FaceEnrollmentPolicy.js';
 import { FaceEnrollmentApi } from './FaceEnrollmentApi.js';
 import { FaceRecognitionEngine } from './FaceRecognitionEngine.js';
@@ -152,73 +153,80 @@ export class FaceEnrollmentController {
     return this.dialog?.querySelector('[data-consent]').checked === true;
   }
   async startCamera(generation) {
-    if (!this.consent()) {
-      this.message('Please confirm consent first.');
-      return;
-    }
-    if (this.busy) return;
-    this.busy = true;
-    this.stopCamera();
-    this.photo = null;
-    this.dialog.querySelector('img').removeAttribute('src');
-    this.dialog.querySelector('img').hidden = true;
-    this.dialog.querySelector('[data-save]').hidden = true;
-    this.dialog.querySelector('[data-save]').disabled = true;
-    this.dialog.querySelector('[data-retake]').hidden = true;
-    try {
-      this.message('Loading face checks…');
-      const engine = await this.loadEngine();
-      if (!this.current(generation)) return;
-      this.engine = engine;
-      const stream = await this.getMedia();
-      if (!this.current(generation)) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      this.stream = stream;
-      const video = this.dialog.querySelector('video');
-      video.srcObject = stream;
-      video.hidden = false;
-      this.dialog.querySelector('[data-camera-stage]').hidden = false;
-      this.dialog.querySelector('[data-camera-feedback]').hidden = false;
-      this.dialog.querySelector('[data-camera-progress]').hidden = false;
-      this.dialog.querySelector('[data-auto-hint]').hidden = false;
-      this.feedback({ state: 'working', message: 'Starting the camera…' });
-      this.dialog.querySelector('img').hidden = true;
-      await video.play();
-      if (!this.current(generation)) return;
-      if (video.videoWidth && video.videoHeight)
-        this.dialog
-          .querySelector('[data-camera-stage]')
-          .style.setProperty('--camera-ratio', video.videoWidth / video.videoHeight);
-      this.challenge = new FaceCaptureChallenge({
-        now: this.now,
-        maxGapMs: 12000,
-        stableFrames: 2,
-        pauseMs: 5000,
-      });
-      this.deadline = this.now() + 30000;
-      const cameraGeneration = this.cameraGeneration;
-      this.finalStageStarted = false;
-      this.armSessionTimeout(generation, cameraGeneration);
-      this.dialog.querySelector('[data-start]').hidden = true;
-      this.dialog.querySelector('[data-save]').hidden = true;
-      this.dialog.querySelector('[data-retake]').hidden = true;
-      this.dialog.querySelector('[data-capture]').hidden = true;
-      this.readyUntil = 0;
-      this.dialog.querySelector('[data-capture]').disabled = true;
-      void this.loop(generation);
-    } catch (error) {
-      if (this.current(generation)) {
+    return withButtonProgress(
+      () => this.dialog?.querySelector('[data-start]'),
+      async () => {
+        if (!this.consent()) {
+          this.message('Please confirm consent first.');
+          return;
+        }
+        if (this.busy) return;
+        this.busy = true;
         this.stopCamera();
-        this.message(
-          error.name === 'NotAllowedError' ? 'Allow camera access and try again.' : error.message
-        );
-        this.dialog.querySelector('[data-start]').hidden = false;
+        this.photo = null;
+        this.dialog.querySelector('img').removeAttribute('src');
+        this.dialog.querySelector('img').hidden = true;
+        this.dialog.querySelector('[data-save]').hidden = true;
+        this.dialog.querySelector('[data-save]').disabled = true;
+        this.dialog.querySelector('[data-retake]').hidden = true;
+        try {
+          this.message('Loading face checks…');
+          const engine = await this.loadEngine();
+          if (!this.current(generation)) return;
+          this.engine = engine;
+          const stream = await this.getMedia();
+          if (!this.current(generation)) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          this.stream = stream;
+          const video = this.dialog.querySelector('video');
+          video.srcObject = stream;
+          video.hidden = false;
+          this.dialog.querySelector('[data-camera-stage]').hidden = false;
+          this.dialog.querySelector('[data-camera-feedback]').hidden = false;
+          this.dialog.querySelector('[data-camera-progress]').hidden = false;
+          this.dialog.querySelector('[data-auto-hint]').hidden = false;
+          this.feedback({ state: 'working', message: 'Starting the camera…' });
+          this.dialog.querySelector('img').hidden = true;
+          await video.play();
+          if (!this.current(generation)) return;
+          if (video.videoWidth && video.videoHeight)
+            this.dialog
+              .querySelector('[data-camera-stage]')
+              .style.setProperty('--camera-ratio', video.videoWidth / video.videoHeight);
+          this.challenge = new FaceCaptureChallenge({
+            now: this.now,
+            maxGapMs: 12000,
+            stableFrames: 2,
+            pauseMs: 5000,
+          });
+          this.deadline = this.now() + 30000;
+          const cameraGeneration = this.cameraGeneration;
+          this.finalStageStarted = false;
+          this.armSessionTimeout(generation, cameraGeneration);
+          this.dialog.querySelector('[data-start]').hidden = true;
+          this.dialog.querySelector('[data-save]').hidden = true;
+          this.dialog.querySelector('[data-retake]').hidden = true;
+          this.dialog.querySelector('[data-capture]').hidden = true;
+          this.readyUntil = 0;
+          this.dialog.querySelector('[data-capture]').disabled = true;
+          void this.loop(generation);
+        } catch (error) {
+          if (this.current(generation)) {
+            this.stopCamera();
+            this.message(
+              error.name === 'NotAllowedError'
+                ? 'Allow camera access and try again.'
+                : error.message
+            );
+            this.dialog.querySelector('[data-start]').hidden = false;
+          }
+        } finally {
+          if (this.current(generation)) this.busy = false;
+        }
       }
-    } finally {
-      if (this.current(generation)) this.busy = false;
-    }
+    );
   }
   async loop(generation, cameraGeneration = this.cameraGeneration) {
     if (!this.current(generation) || !this.stream || cameraGeneration !== this.cameraGeneration)
@@ -410,116 +418,129 @@ export class FaceEnrollmentController {
     this.timer = this.window.setTimeout(() => void this.loop(generation, cameraGeneration), 150);
   }
   async capture(generation, acceptedFrame) {
-    if (this.busy || !this.stream || !this.consent() || this.now() > this.readyUntil) return;
-    this.busy = true;
-    this.cameraGeneration++;
-    const cameraGeneration = this.cameraGeneration;
-    this.window.clearTimeout(this.timer);
-    this.window.clearTimeout(this.sessionTimer);
-    this.dialog.querySelector('[data-capture]').disabled = true;
-    this.message('Checking your captured photo…');
-    this.captureTimer = this.window.setTimeout(() => {
-      if (this.current(generation) && cameraGeneration === this.cameraGeneration)
-        this.cameraRetry('Photo checks could not finish. Retry camera checks.');
-    }, 15000);
-    let canvas;
-    try {
-      const video = this.dialog.querySelector('video');
-      canvas = this.document.createElement('canvas');
-      const source = acceptedFrame || video;
-      const width = acceptedFrame?.width || video.videoWidth,
-        height = acceptedFrame?.height || video.videoHeight;
-      const scale = Math.min(1, 640 / width);
-      canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(height * scale);
-      canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
-      const result = await this.engine.analyze(canvas);
-      if (!this.current(generation) || cameraGeneration !== this.cameraGeneration) return;
-      if (!this.consent()) throw Error('Confirm consent, then retry camera checks.');
-      const assessment = assessFace(result, canvas.width, canvas.height);
-      if (!assessment.ready)
-        return this.resumeCaptureChecks(generation, cameraGeneration, assessment.message, {
-          resetMovement: result.face?.length !== 1,
-        });
-      const lighting = cameraLighting(this.document, canvas, assessment.face),
-        alignment = assessAlignment(assessment.face, canvas.width, canvas.height);
-      if (!lighting.ready)
-        return this.resumeCaptureChecks(generation, cameraGeneration, lighting.message);
-      if (!alignment.ready)
-        return this.resumeCaptureChecks(generation, cameraGeneration, alignment.message);
-      const angle = assessCaptureAngle(assessment.face);
-      if (!angle.ready)
-        return this.resumeCaptureChecks(generation, cameraGeneration, angle.message);
-      // Camera inference stays in sensor coordinates. Mirror only the encoded
-      // photo so review/upload match the selfie preview without a second CSS flip.
-      const portrait = this.document.createElement('canvas');
-      portrait.width = canvas.width;
-      portrait.height = canvas.height;
-      try {
-        const context = portrait.getContext('2d');
-        context.translate(portrait.width, 0);
-        context.scale(-1, 1);
-        context.drawImage(canvas, 0, 0, portrait.width, portrait.height);
-        this.photo = portrait.toDataURL('image/jpeg', 0.85);
-      } finally {
-        portrait.width = 0;
-        portrait.height = 0;
-      }
+    return withButtonProgress(
+      () => this.dialog?.querySelector('[data-capture]'),
+      async () => {
+        if (this.busy || !this.stream || !this.consent() || this.now() > this.readyUntil) return;
+        this.busy = true;
+        this.cameraGeneration++;
+        const cameraGeneration = this.cameraGeneration;
+        this.window.clearTimeout(this.timer);
+        this.window.clearTimeout(this.sessionTimer);
+        this.dialog.querySelector('[data-capture]').disabled = true;
+        this.message('Checking your captured photo…');
+        this.captureTimer = this.window.setTimeout(() => {
+          if (this.current(generation) && cameraGeneration === this.cameraGeneration)
+            this.cameraRetry('Photo checks could not finish. Retry camera checks.');
+        }, 15000);
+        let canvas;
+        try {
+          const video = this.dialog.querySelector('video');
+          canvas = this.document.createElement('canvas');
+          const source = acceptedFrame || video;
+          const width = acceptedFrame?.width || video.videoWidth,
+            height = acceptedFrame?.height || video.videoHeight;
+          const scale = Math.min(1, 640 / width);
+          canvas.width = Math.round(width * scale);
+          canvas.height = Math.round(height * scale);
+          canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+          const result = await this.engine.analyze(canvas);
+          if (!this.current(generation) || cameraGeneration !== this.cameraGeneration) return;
+          if (!this.consent()) throw Error('Confirm consent, then retry camera checks.');
+          const assessment = assessFace(result, canvas.width, canvas.height);
+          if (!assessment.ready)
+            return this.resumeCaptureChecks(generation, cameraGeneration, assessment.message, {
+              resetMovement: result.face?.length !== 1,
+            });
+          const lighting = cameraLighting(this.document, canvas, assessment.face),
+            alignment = assessAlignment(assessment.face, canvas.width, canvas.height);
+          if (!lighting.ready)
+            return this.resumeCaptureChecks(generation, cameraGeneration, lighting.message);
+          if (!alignment.ready)
+            return this.resumeCaptureChecks(generation, cameraGeneration, alignment.message);
+          const angle = assessCaptureAngle(assessment.face);
+          if (!angle.ready)
+            return this.resumeCaptureChecks(generation, cameraGeneration, angle.message);
+          // Camera inference stays in sensor coordinates. Mirror only the encoded
+          // photo so review/upload match the selfie preview without a second CSS flip.
+          const portrait = this.document.createElement('canvas');
+          portrait.width = canvas.width;
+          portrait.height = canvas.height;
+          try {
+            const context = portrait.getContext('2d');
+            context.translate(portrait.width, 0);
+            context.scale(-1, 1);
+            context.drawImage(canvas, 0, 0, portrait.width, portrait.height);
+            this.photo = portrait.toDataURL('image/jpeg', 0.85);
+          } finally {
+            portrait.width = 0;
+            portrait.height = 0;
+          }
 
-      this.stopCamera();
-      const image = this.dialog.querySelector('img');
-      image.src = this.photo;
-      image.hidden = false;
-      video.hidden = true;
-      this.dialog.querySelector('[data-capture]').hidden = true;
-      const save = this.dialog.querySelector('[data-save]');
-      save.hidden = false;
-      save.disabled = false;
-      save.textContent = 'Use photo';
-      this.dialog.querySelector('[data-retake]').hidden = false;
-      this.busy = false;
-      this.message('Photo captured. Choose Use photo to finish registration, or Retake.');
-    } catch (error) {
-      if (this.current(generation) && cameraGeneration === this.cameraGeneration)
-        this.cameraRetry(error.message);
-    } finally {
-      if (canvas) {
-        canvas.width = 0;
-        canvas.height = 0;
+          this.stopCamera();
+          const image = this.dialog.querySelector('img');
+          image.src = this.photo;
+          image.hidden = false;
+          video.hidden = true;
+          this.dialog.querySelector('[data-capture]').hidden = true;
+          const save = this.dialog.querySelector('[data-save]');
+          save.hidden = false;
+          save.disabled = false;
+          save.textContent = 'Use photo';
+          this.dialog.querySelector('[data-retake]').hidden = false;
+          this.busy = false;
+          this.message('Photo captured. Choose Use photo to finish registration, or Retake.');
+        } catch (error) {
+          if (this.current(generation) && cameraGeneration === this.cameraGeneration)
+            this.cameraRetry(error.message);
+        } finally {
+          if (canvas) {
+            canvas.width = 0;
+            canvas.height = 0;
+          }
+          if (this.current(generation) && cameraGeneration === this.cameraGeneration)
+            this.busy = false;
+        }
       }
-      if (this.current(generation) && cameraGeneration === this.cameraGeneration) this.busy = false;
-    }
+    );
   }
   async save(generation) {
-    if (this.busy || !this.photo || !this.consent()) return;
-    this.busy = true;
-    this.dialog.querySelector('[data-save]').disabled = true;
-    try {
-      this.message('Saving registration photo…');
-      const state = await this.api.call('read');
-      if (!this.current(generation)) return;
-      if (!state.registered) {
-        await this.upload(this.photo);
-        if (!this.current(generation)) return;
-        const registration = await this.wait(this.uid, true);
-        if (!this.current(generation)) return;
-        if (!registration)
-          throw Error('Photo confirmation is pending. Close and reopen before retrying.');
+    return withButtonProgress(
+      () => this.dialog?.querySelector('[data-save]'),
+      async () => {
+        if (this.busy || !this.photo || !this.consent()) return;
+        this.busy = true;
+        this.dialog.querySelector('[data-save]').disabled = true;
+        try {
+          this.message('Saving registration photo…');
+          const state = await this.api.call('read');
+          if (!this.current(generation)) return;
+          if (!state.registered) {
+            await this.upload(this.photo);
+            if (!this.current(generation)) return;
+            const registration = await this.wait(this.uid, true);
+            if (!this.current(generation)) return;
+            if (!registration)
+              throw Error('Photo confirmation is pending. Close and reopen before retrying.');
+          }
+          this.dialog.querySelector('[data-save]').hidden = true;
+          this.dialog.querySelector('[data-retake]').hidden = true;
+          this.dialog.querySelector('[data-consent-label]').hidden = true;
+          this.message(
+            'Photo registered. Ask an administrator to reset it if you need a replacement.'
+          );
+          this.photo = null;
+          this.notify('Photo registered', 'Your registration photo was saved successfully.');
+        } catch (error) {
+          if (this.current(generation)) {
+            this.message(error.message);
+            this.dialog.querySelector('[data-save]').disabled = false;
+          }
+        } finally {
+          if (this.current(generation)) this.busy = false;
+        }
       }
-      this.dialog.querySelector('[data-save]').hidden = true;
-      this.dialog.querySelector('[data-retake]').hidden = true;
-      this.dialog.querySelector('[data-consent-label]').hidden = true;
-      this.message('Photo registered. Ask an administrator to reset it if you need a replacement.');
-      this.photo = null;
-      this.notify('Photo registered', 'Your registration photo was saved successfully.');
-    } catch (error) {
-      if (this.current(generation)) {
-        this.message(error.message);
-        this.dialog.querySelector('[data-save]').disabled = false;
-      }
-    } finally {
-      if (this.current(generation)) this.busy = false;
-    }
+    );
   }
   stopCamera() {
     this.cameraGeneration = (this.cameraGeneration || 0) + 1;

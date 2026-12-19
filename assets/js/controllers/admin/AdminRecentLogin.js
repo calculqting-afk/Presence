@@ -1,3 +1,4 @@
+import { beginButtonProgress } from '../ui/ButtonProgress.js';
 import { DeviceSessionController } from '../accounts/DeviceSessionController.js';
 import {
   EmailAuthProvider,
@@ -101,6 +102,7 @@ export class AdminRecentLogin {
         event.preventDefault();
         if (busy || !input.value) return;
         busy = true;
+        const endProgress = beginButtonProgress(form.querySelector('[type=submit]'));
         buttons.forEach((button) => {
           button.disabled = true;
         });
@@ -139,6 +141,7 @@ export class AdminRecentLogin {
           });
           input.focus();
         } finally {
+          endProgress();
           finishSync?.(sessionReady === true && this.getUser()?.uid === user.uid);
         }
       });

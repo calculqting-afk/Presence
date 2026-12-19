@@ -59,7 +59,7 @@ function emitter() {
     },
   };
 }
-async function fixture() {
+async function fixture({ role = 'attendance_admin', visibility = 'visible' } = {}) {
   const { CorrectionRequestReader } = await moduleWith();
   let clock = 100000,
     view = 'dashboard',
@@ -70,7 +70,7 @@ async function fixture() {
       nodes.set(selector, { innerHTML: '', textContent: '', hidden: false, disabled: false });
     return nodes.get(selector);
   };
-  const document = { ...emitter(), visibilityState: 'visible' };
+  const document = { ...emitter(), visibilityState: visibility };
   const window = {
     ...emitter(),
     setInterval() {
@@ -104,7 +104,7 @@ async function fixture() {
     initialized: true,
     user: { uid: 'admin' },
     getUser: () => ({ uid }),
-    role: 'attendance_admin',
+    role,
     getView: () => view,
     root: { ownerDocument: document, querySelector: field },
     window,
@@ -120,6 +120,7 @@ async function fixture() {
   const reader = new CorrectionRequestReader({ controller, repository, now: () => clock });
   reader.initialize();
   const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
   return {
     reader,
     repository,
@@ -179,10 +180,11 @@ test('request queries use 25 newest records, exact UID/status constraints and do
   ]);
   await assert.rejects(repo.resolveStudentId('../other'));
 });
-test('admin queue reads only when visible and reuses pages for 60 seconds without polling', async () => {
+test('navigation count loads before visiting requests while queue pages stay lazy and cached', async () => {
   const f = await fixture();
   assert.equal(f.calls.pages.length, 0);
-  assert.equal(f.calls.counts, 0);
+  assert.equal(f.calls.counts, 1);
+  assert.equal(f.controller.badgeCount, 80);
   await f.open();
   assert.equal(f.calls.pages.length, 1);
   assert.equal(f.calls.counts, 1);
@@ -202,6 +204,106 @@ test('admin queue reads only when visible and reuses pages for 60 seconds withou
   f.reader.dispose();
   assert.equal(f.controller.requests.length, 0);
   assert.equal(f.field('[data-request-list]').innerHTML, '');
+});
+
+test('closed request pages reuse the aggregate count for five minutes with no detail reads', async () => {
+  const f = await fixture();
+  await f.settle();
+  assert.equal(f.controller.badgeCount, 80);
+  for (let i = 0; i < 10; i++) f.reader.visibility();
+  f.advance(299999);
+  f.reader.visibility();
+  await f.settle();
+  assert.equal(f.calls.counts, 1);
+  assert.equal(f.calls.pages.length, 0);
+  assert.equal(f.calls.ids.length, 0);
+  assert.equal(f.reader.metadata.size, 0);
+  f.advance(1);
+  f.reader.visibility();
+  await f.settle();
+  assert.equal(f.calls.counts, 2);
+  assert.equal(f.calls.pages.length, 0);
+  f.reader.dispose();
+});
+
+test('navigation cannot cancel or duplicate an in-flight pending count', async () => {
+  const f = await fixture();
+  let resolve;
+  f.repository.count = () => {
+    f.calls.counts++;
+    return new Promise((done) => {
+      resolve = done;
+    });
+  };
+  const pending = f.reader.refreshCount(true);
+  await f.open();
+  f.leave();
+  await f.open();
+  assert.equal(f.calls.counts, 2, 'startup count plus one forced refresh');
+  f.leave();
+  resolve(4);
+  await pending;
+  assert.equal(f.controller.badgeCount, 4, 'the warning updates on Dashboard');
+  f.reader.dispose();
+});
+
+test('background counts ignore late results and retry on resume without loading the queue', async () => {
+  const f = await fixture();
+  let resolve;
+  f.repository.count = () =>
+    new Promise((done) => {
+      resolve = done;
+    });
+  const pending = f.reader.refreshCount(true);
+  f.document.visibilityState = 'hidden';
+  f.document.emit('visibilitychange');
+  resolve(999);
+  await pending;
+  assert.equal(f.controller.badgeCount, 80);
+  f.repository.count = async () => {
+    f.calls.counts++;
+    return 3;
+  };
+  f.advance(300001);
+  f.document.visibilityState = 'visible';
+  f.document.emit('visibilitychange');
+  await f.settle();
+  assert.equal(f.controller.badgeCount, 3);
+  assert.equal(f.calls.pages.length, 0);
+  f.reader.dispose();
+});
+
+test('failed badge refresh keeps its last count and throttles automatic retries', async () => {
+  const f = await fixture();
+  f.repository.count = async () => {
+    f.calls.counts++;
+    throw Error('offline');
+  };
+  await f.reader.refreshCount(true);
+  assert.equal(f.controller.badgeCount, 80);
+  for (let i = 0; i < 10; i++) f.reader.visibility();
+  await f.settle();
+  assert.equal(f.calls.counts, 2);
+  assert.equal(f.calls.pages.length, 0);
+  f.reader.dispose();
+});
+
+test('startup badge reads require correction permission and a visible document', async () => {
+  for (const role of ['student_manager', 'student', 'unknown']) {
+    const f = await fixture({ role });
+    assert.equal(f.calls.counts, 0);
+    assert.equal(f.calls.pages.length, 0);
+    f.reader.dispose();
+  }
+  const f = await fixture({ visibility: 'hidden' });
+  assert.equal(f.calls.counts, 0);
+  f.document.visibilityState = 'visible';
+  f.document.emit('visibilitychange');
+  await f.settle();
+  assert.equal(f.calls.counts, 1);
+  assert.equal(f.controller.badgeCount, 80);
+  assert.equal(f.calls.pages.length, 0);
+  f.reader.dispose();
 });
 test('Load more preserves failed-page cursor, deduplicates results and does not refresh the badge', async () => {
   const f = await fixture();

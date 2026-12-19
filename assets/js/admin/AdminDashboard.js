@@ -1,3 +1,5 @@
+import { withButtonProgress } from '../controllers/ui/ButtonProgress.js';
+import { AdminProfileEditor } from '../controllers/admin/AdminProfileEditor.js';
 import {
   EventRosterRepository,
   stagePrivateEventRoster,
@@ -890,6 +892,19 @@ export class AdminDashboard {
   }
   wireProfileActions() {
     const dashboard = this;
+    dashboard.adminProfileEditor = new AdminProfileEditor({
+      document: dashboard.document,
+      window: dashboard.window,
+      can: () => dashboard.can('adminProfile'),
+      busy: () => Boolean(dashboard.profileSaveBusy),
+      baseline: () => dashboard.adminProfileBaseline,
+      setPhoto: (photo) => {
+        dashboard.pendingAdminProfilePhoto = photo;
+        dashboard.updateAdminPhotoPreview(photo);
+      },
+    });
+    dashboard.adminProfileEditor.initialize();
+    dashboard.scope.addCleanup(() => dashboard.adminProfileEditor.dispose());
     dashboard.scope.listen(
       dashboard.window,
       'presence:viewchange',
@@ -1649,61 +1664,69 @@ export class AdminDashboard {
     }
   }
   async loadStudentDetail(uid, more = false) {
-    if (!uid || !this.can('viewStudents')) return;
-    this.selectedManagedStudentUid = uid;
-    const generation = (this.studentDetailGeneration = (this.studentDetailGeneration || 0) + 1);
-    if (!more) {
-      this.studentDetailAttendance = [];
-      this.studentDetailCursor = null;
-      this.studentDetailProfile = null;
-    }
-    this.studentDetailLoading = true;
-    this.studentDetailError = false;
-    this.renderSelectedStudent();
-    try {
-      const constraints = [
-        where('studentUid', '==', uid),
-        orderBy('eventDate', 'desc'),
-        ...(more && this.studentDetailCursor ? [startAfter(this.studentDetailCursor)] : []),
-        limit(50),
-      ];
-      const [profile, history] = await Promise.all([
-        getDocFromServer(doc(db, 'students', uid)),
-        getDocsFromServer(query(collection(db, 'attendance'), ...constraints)),
-      ]);
-      if (
-        generation !== this.studentDetailGeneration ||
-        this.selectedManagedStudentUid !== uid ||
-        activeView !== 'modify-students'
-      )
-        return;
-      if (!profile.exists())
-        throw Error('This student profile no longer exists. Refresh the directory.');
-      this.studentDetailProfile = CoursePolicy.profile({ ...profile.data(), uid });
-      this.studentDetailAttendance = [
-        ...(more ? this.studentDetailAttendance : []),
-        ...history.docs.map((item) => ({ id: item.id, ...item.data() })),
-      ];
-      this.studentDetailCursor = history.docs.at(-1);
-      this.studentDetailMore = history.docs.length === 50;
-    } catch (error) {
-      if (generation !== this.studentDetailGeneration || this.selectedManagedStudentUid !== uid)
-        return;
-      this.studentDetailError = true;
-      showDashboardToast(
-        'Student details unavailable',
-        error.message || 'Check your connection and retry.'
-      );
-    } finally {
-      if (
-        generation === this.studentDetailGeneration &&
-        activeView === 'modify-students' &&
-        this.scope?.initialized !== false
-      ) {
-        this.studentDetailLoading = false;
+    return withButtonProgress(
+      () =>
+        this.adminStudentDetail?.querySelector(
+          '[data-more-student-attendance], [data-retry-student-detail]'
+        ),
+      async () => {
+        if (!uid || !this.can('viewStudents')) return;
+        this.selectedManagedStudentUid = uid;
+        const generation = (this.studentDetailGeneration = (this.studentDetailGeneration || 0) + 1);
+        if (!more) {
+          this.studentDetailAttendance = [];
+          this.studentDetailCursor = null;
+          this.studentDetailProfile = null;
+        }
+        this.studentDetailLoading = true;
+        this.studentDetailError = false;
         this.renderSelectedStudent();
+        try {
+          const constraints = [
+            where('studentUid', '==', uid),
+            orderBy('eventDate', 'desc'),
+            ...(more && this.studentDetailCursor ? [startAfter(this.studentDetailCursor)] : []),
+            limit(50),
+          ];
+          const [profile, history] = await Promise.all([
+            getDocFromServer(doc(db, 'students', uid)),
+            getDocsFromServer(query(collection(db, 'attendance'), ...constraints)),
+          ]);
+          if (
+            generation !== this.studentDetailGeneration ||
+            this.selectedManagedStudentUid !== uid ||
+            activeView !== 'modify-students'
+          )
+            return;
+          if (!profile.exists())
+            throw Error('This student profile no longer exists. Refresh the directory.');
+          this.studentDetailProfile = CoursePolicy.profile({ ...profile.data(), uid });
+          this.studentDetailAttendance = [
+            ...(more ? this.studentDetailAttendance : []),
+            ...history.docs.map((item) => ({ id: item.id, ...item.data() })),
+          ];
+          this.studentDetailCursor = history.docs.at(-1);
+          this.studentDetailMore = history.docs.length === 50;
+        } catch (error) {
+          if (generation !== this.studentDetailGeneration || this.selectedManagedStudentUid !== uid)
+            return;
+          this.studentDetailError = true;
+          showDashboardToast(
+            'Student details unavailable',
+            error.message || 'Check your connection and retry.'
+          );
+        } finally {
+          if (
+            generation === this.studentDetailGeneration &&
+            activeView === 'modify-students' &&
+            this.scope?.initialized !== false
+          ) {
+            this.studentDetailLoading = false;
+            this.renderSelectedStudent();
+          }
+        }
       }
-    }
+    );
   }
   changeSubscriptions(event) {
     const dashboard = this;
@@ -3015,40 +3038,45 @@ export class AdminDashboard {
       );
   }
   async openAdminAbsenceModal(student, trigger) {
-    const dashboard = this;
-    if (!dashboard.can('viewAbsences') || !student) return;
-    const studentName =
-      [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ') ||
-      'Student';
-    let result;
-    try {
-      const snapshot = await getDocsFromServer(
-        query(collection(db, 'attendance'), where('studentUid', '==', student.uid))
-      );
-      result = dashboard.summaryService.summarize(
-        student,
-        dashboard.events,
-        snapshot.docs.map((item) => item.data())
-      );
-    } catch {
-      showDashboardToast(
-        'Absence verification unavailable',
-        'No absence decision was made. Check your connection and retry.'
-      );
-      return;
-    }
-    const absences = result.absences;
-    const { markup: records, eventCount } = AbsenceCardsPresenter.render(absences, {
-      escapeHtml,
-      formatDate: formatEventDate,
-      formatWindow: formatTimeWindow,
-    });
-    dashboard.adminAbsenceModalController.open({
-      title: `${studentName}'s absences`,
-      description: `${absences.length} confirmed session absences across ${eventCount} event${eventCount === 1 ? '' : 's'} · ${result.unverified.length} historical sessions unverified.`,
-      markup: `<section class="community-service-section"><div class="community-service-section-heading"><h3>Missed events</h3><p>Confirmed roster participants only. Historical events without eligibility records are unverified. Missed checkout needs review, not an automatic absence.</p></div>${records}</section>`,
-      trigger,
-    });
+    return withButtonProgress(
+      () => trigger,
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('viewAbsences') || !student) return;
+        const studentName =
+          [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ') ||
+          'Student';
+        let result;
+        try {
+          const snapshot = await getDocsFromServer(
+            query(collection(db, 'attendance'), where('studentUid', '==', student.uid))
+          );
+          result = dashboard.summaryService.summarize(
+            student,
+            dashboard.events,
+            snapshot.docs.map((item) => item.data())
+          );
+        } catch {
+          showDashboardToast(
+            'Absence verification unavailable',
+            'No absence decision was made. Check your connection and retry.'
+          );
+          return;
+        }
+        const absences = result.absences;
+        const { markup: records, eventCount } = AbsenceCardsPresenter.render(absences, {
+          escapeHtml,
+          formatDate: formatEventDate,
+          formatWindow: formatTimeWindow,
+        });
+        dashboard.adminAbsenceModalController.open({
+          title: `${studentName}'s absences`,
+          description: `${absences.length} confirmed session absences across ${eventCount} event${eventCount === 1 ? '' : 's'} · ${result.unverified.length} historical sessions unverified.`,
+          markup: `<section class="community-service-section"><div class="community-service-section-heading"><h3>Missed events</h3><p>Confirmed roster participants only. Historical events without eligibility records are unverified. Missed checkout needs review, not an automatic absence.</p></div>${records}</section>`,
+          trigger,
+        });
+      }
+    );
   }
   fineRecordModalMarkup(fine) {
     const dashboard = this;
@@ -3300,38 +3328,43 @@ export class AdminDashboard {
     dashboard.selectedPastEventForRemoval = undefined;
   }
   async openPastEventRemovalModal(eventId) {
-    const dashboard = this;
-    if (!dashboard.can('deleteEvents')) return;
-    const event = dashboard.events.find((item) => item.id === eventId);
-    if (!event) return;
-    dashboard.selectedPastEventForRemoval = event;
-    const generation = (dashboard.pastEventCountGeneration =
-      (dashboard.pastEventCountGeneration || 0) + 1);
-    dashboard.pastEventCountReady = false;
-    const button = dashboard.document.querySelector('#confirmPastEventRemoval');
-    const message = dashboard.document.querySelector('#pastEventRemovalMessage');
-    button.disabled = true;
-    message.textContent = 'Checking attendance records…';
-    dashboard.pastEventRemovalModal.hidden = false;
-    const current = () =>
-      generation === dashboard.pastEventCountGeneration &&
-      dashboard.scope.initialized &&
-      !dashboard.pastEventRemovalModal.hidden &&
-      dashboard.selectedPastEventForRemoval?.id === event.id;
-    try {
-      const snapshot = await getCountFromServer(
-        query(collection(db, 'attendance'), where('eventId', '==', event.id))
-      );
-      if (!current()) return;
-      const attendanceCount = Number(snapshot.data().count);
-      message.textContent = `Removing ${event.name} will permanently remove ${attendanceCount} student attendance record${attendanceCount === 1 ? '' : 's'} from My Attendances, Event History, and the Attendance Line. Linked fines will remain as administrative records.`;
-      dashboard.pastEventCountReady = true;
-      button.disabled = false;
-      button.focus();
-    } catch {
-      if (current())
-        message.textContent = 'Unable to verify attendance records. Close and reopen to retry.';
-    }
+    return withButtonProgress(
+      () => this.document.querySelector('#confirmPastEventRemoval'),
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('deleteEvents')) return;
+        const event = dashboard.events.find((item) => item.id === eventId);
+        if (!event) return;
+        dashboard.selectedPastEventForRemoval = event;
+        const generation = (dashboard.pastEventCountGeneration =
+          (dashboard.pastEventCountGeneration || 0) + 1);
+        dashboard.pastEventCountReady = false;
+        const button = dashboard.document.querySelector('#confirmPastEventRemoval');
+        const message = dashboard.document.querySelector('#pastEventRemovalMessage');
+        button.disabled = true;
+        message.textContent = 'Checking attendance records…';
+        dashboard.pastEventRemovalModal.hidden = false;
+        const current = () =>
+          generation === dashboard.pastEventCountGeneration &&
+          dashboard.scope.initialized &&
+          !dashboard.pastEventRemovalModal.hidden &&
+          dashboard.selectedPastEventForRemoval?.id === event.id;
+        try {
+          const snapshot = await getCountFromServer(
+            query(collection(db, 'attendance'), where('eventId', '==', event.id))
+          );
+          if (!current()) return;
+          const attendanceCount = Number(snapshot.data().count);
+          message.textContent = `Removing ${event.name} will permanently remove ${attendanceCount} student attendance record${attendanceCount === 1 ? '' : 's'} from My Attendances, Event History, and the Attendance Line. Linked fines will remain as administrative records.`;
+          dashboard.pastEventCountReady = true;
+          button.disabled = false;
+          button.focus();
+        } catch {
+          if (current())
+            message.textContent = 'Unable to verify attendance records. Close and reopen to retry.';
+        }
+      }
+    );
   }
   async removeEventAndRecords(event) {
     const dashboard = this;
@@ -3581,41 +3614,46 @@ export class AdminDashboard {
     return dashboard.loadGeofenceManager();
   }
   async handleSaveManagerGeofenceClick() {
-    const dashboard = this;
-    if (!dashboard.can('manageGeofences')) return;
-    const selectedEvent = dashboard.events.find(
-      (event) => event.id === dashboard.geofenceEventSelect.value
-    );
-    if (!selectedEvent) return;
-    let geofence;
-    try {
-      geofence = dashboard.managerGeofenceEditor.validate();
-    } catch (error) {
-      return showDashboardToast('Choose a valid attendance area', error.message);
-    }
-    try {
-      const batch = writeBatch(db);
-      const group = selectedEvent.sessionGroupId;
-      const sessions = group
-        ? dashboard.events.filter((event) => event.sessionGroupId === group)
-        : [selectedEvent];
-      for (const session of sessions) {
-        batch.set(doc(db, 'eventGeofences', session.id), geofence);
-        if (session.requiresGeofence !== geofence.enabled) {
-          batch.update(doc(db, 'events', session.id), {
-            requiresGeofence: geofence.enabled,
-            updatedAt: serverTimestamp(),
-          });
+    return withButtonProgress(
+      () => (this.document || globalThis.document)?.querySelector('#saveManagerGeofence'),
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('manageGeofences')) return;
+        const selectedEvent = dashboard.events.find(
+          (event) => event.id === dashboard.geofenceEventSelect.value
+        );
+        if (!selectedEvent) return;
+        let geofence;
+        try {
+          geofence = dashboard.managerGeofenceEditor.validate();
+        } catch (error) {
+          return showDashboardToast('Choose a valid attendance area', error.message);
+        }
+        try {
+          const batch = writeBatch(db);
+          const group = selectedEvent.sessionGroupId;
+          const sessions = group
+            ? dashboard.events.filter((event) => event.sessionGroupId === group)
+            : [selectedEvent];
+          for (const session of sessions) {
+            batch.set(doc(db, 'eventGeofences', session.id), geofence);
+            if (session.requiresGeofence !== geofence.enabled) {
+              batch.update(doc(db, 'events', session.id), {
+                requiresGeofence: geofence.enabled,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+          await batch.commit();
+          showDashboardToast(
+            'Attendance area saved',
+            `${selectedEvent.name} now uses the updated location rule.`
+          );
+        } catch (error) {
+          showDashboardToast('Unable to save area', error.message);
         }
       }
-      await batch.commit();
-      showDashboardToast(
-        'Attendance area saved',
-        `${selectedEvent.name} now uses the updated location rule.`
-      );
-    } catch (error) {
-      showDashboardToast('Unable to save area', error.message);
-    }
+    );
   }
   handleGeofenceEditEventClick() {
     const dashboard = this;
@@ -3630,65 +3668,80 @@ export class AdminDashboard {
       dashboard.window.setTimeout(() => dashboard.managerGeofenceEditor.invalidate(), 0);
   }
   async handleAdminProfileFormSubmit(event) {
-    const dashboard = this;
-    if (!dashboard.can('adminProfile')) {
-      event.preventDefault();
-      return;
-    }
-    event.preventDefault();
-    if (dashboard.profileSaveBusy) return;
-    const formState = profileFormState(
-      dashboard.document,
-      'admin',
-      dashboard.pendingAdminProfilePhoto
-    );
-    if (sameProfileForm(dashboard.adminProfileBaseline, formState)) {
-      showDashboardToast('No changes to save', 'Your profile is already up to date.');
-      return;
-    }
-    dashboard.profileSaveBusy = true;
-    try {
-      await setDoc(
-        doc(db, 'adminProfiles', currentUser.uid),
-        {
-          displayName: dashboard.document.querySelector('#adminDisplayName').value.trim(),
-          birthday: dashboard.document.querySelector('#adminProfileBirthday').value,
-          phone: dashboard.document.querySelector('#adminProfilePhone').value.trim(),
-          photoDataUrl: dashboard.pendingAdminProfilePhoto,
-          email: currentUser.email,
-          updatedAt: serverTimestamp(),
-        },
-        {
-          merge: true,
+    return withButtonProgress(
+      () => event.target?.querySelector?.('[type="submit"]'),
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('adminProfile')) {
+          event.preventDefault();
+          return;
         }
-      );
-      dashboard.adminProfileBaseline = formState;
-      showDashboardToast('Profile updated', 'Your changes are now live.');
-    } catch (error) {
-      showDashboardToast(
-        'Unable to update profile',
-        error.code === 'permission-denied'
-          ? 'Publish the latest database rules first.'
-          : error.message
-      );
-    } finally {
-      dashboard.profileSaveBusy = false;
-    }
+        event.preventDefault();
+        if (dashboard.profileSaveBusy) return;
+        const formState = profileFormState(
+          dashboard.document,
+          'admin',
+          dashboard.pendingAdminProfilePhoto
+        );
+        if (sameProfileForm(dashboard.adminProfileBaseline, formState)) {
+          showDashboardToast('No changes to save', 'Your profile is already up to date.');
+          dashboard.adminProfileEditor?.saved();
+          return;
+        }
+        dashboard.profileSaveBusy = true;
+        try {
+          await setDoc(
+            doc(db, 'adminProfiles', currentUser.uid),
+            {
+              displayName: dashboard.document.querySelector('#adminDisplayName').value.trim(),
+              birthday: dashboard.document.querySelector('#adminProfileBirthday').value,
+              phone: dashboard.document.querySelector('#adminProfilePhone').value.trim(),
+              photoDataUrl: dashboard.pendingAdminProfilePhoto,
+              email: currentUser.email,
+              updatedAt: serverTimestamp(),
+            },
+            {
+              merge: true,
+            }
+          );
+          dashboard.adminProfileBaseline = formState;
+          dashboard.adminProfileEditor?.saved();
+          showDashboardToast('Profile updated', 'Your changes are now live.');
+        } catch (error) {
+          showDashboardToast(
+            'Unable to update profile',
+            error.code === 'permission-denied'
+              ? 'Publish the latest database rules first.'
+              : error.message
+          );
+        } finally {
+          dashboard.profileSaveBusy = false;
+        }
+      }
+    );
   }
   async handleAdminProfilePhotoChange(event) {
     const dashboard = this;
+    if (!dashboard.can('adminProfile') || dashboard.profileSaveBusy) return;
+    const editor = dashboard.adminProfileEditor;
+    const revision = editor ? ++editor.photoRevision : null;
     const [file] = event.target.files;
     if (!file) return;
     try {
-      dashboard.pendingAdminProfilePhoto = await dashboard.prepareAdminProfilePhoto(file);
+      const photo = await dashboard.prepareAdminProfilePhoto(file);
+      if (editor && (!editor.editing || revision !== editor.photoRevision)) return;
+      dashboard.pendingAdminProfilePhoto = photo;
       dashboard.updateAdminPhotoPreview(dashboard.pendingAdminProfilePhoto);
     } catch (error) {
+      if (editor && (!editor.editing || revision !== editor.photoRevision)) return;
       event.target.value = '';
       showDashboardToast('Unable to use photo', error.message);
     }
   }
   handleRemoveAdminProfilePhotoClick() {
     const dashboard = this;
+    if (!dashboard.can('adminProfile') || dashboard.profileSaveBusy) return;
+    if (dashboard.adminProfileEditor) dashboard.adminProfileEditor.photoRevision++;
     dashboard.pendingAdminProfilePhoto = '';
     dashboard.document.querySelector('#adminProfilePhoto').value = '';
     dashboard.updateAdminPhotoPreview();
@@ -3714,109 +3767,136 @@ export class AdminDashboard {
       dashboard.closeDataCleanupModal();
   }
   async handleConfirmDataCleanupClick() {
-    const dashboard = this;
-    if (!dashboard.can('resetData')) return;
-    if (dashboard.confirmDataCleanup.disabled) return;
-    dashboard.confirmDataCleanup.disabled = true;
-    dashboard.confirmDataCleanup.textContent = 'Resetting data…';
-    try {
-      await dashboard.recentLogin.require();
-      const clearEvents = dashboard.clearEventData.checked;
-      const clearFines = dashboard.clearFineData.checked;
-      const [eventSnapshot, attendanceSnapshot, dismissedSnapshot, geofenceSnapshot, fineSnapshot] =
-        await Promise.all([
-          clearEvents ? getDocs(collection(db, 'events')) : Promise.resolve(null),
-          clearEvents ? getDocs(collection(db, 'attendance')) : Promise.resolve(null),
-          clearEvents ? getDocs(collection(db, 'dismissedHistory')) : Promise.resolve(null),
-          clearEvents ? getDocs(collection(db, 'eventGeofences')) : Promise.resolve(null),
-          clearFines ? getDocs(collection(db, 'fines')) : Promise.resolve(null),
-        ]);
-      await Promise.all([
-        eventSnapshot
-          ? dashboard.writeInBatches(eventSnapshot.docs, (batch, item) => batch.delete(item.ref))
-          : Promise.resolve(),
-        attendanceSnapshot
-          ? dashboard.writeInBatches(attendanceSnapshot.docs, (batch, item) =>
-              batch.delete(item.ref)
-            )
-          : Promise.resolve(),
-        dismissedSnapshot
-          ? dashboard.writeInBatches(dismissedSnapshot.docs, (batch, item) =>
-              batch.delete(item.ref)
-            )
-          : Promise.resolve(),
-        geofenceSnapshot
-          ? dashboard.writeInBatches(geofenceSnapshot.docs, (batch, item) => batch.delete(item.ref))
-          : Promise.resolve(),
-        fineSnapshot
-          ? dashboard.writeInBatches(fineSnapshot.docs, (batch, item) => batch.delete(item.ref))
-          : Promise.resolve(),
-      ]);
-      if (clearEvents) {
-        const rosters = await getDocs(collection(db, 'eventRosters'));
-        await dashboard.writeInBatches(rosters.docs, (batch, item) => batch.delete(item.ref));
+    return withButtonProgress(
+      () => this.confirmDataCleanup,
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('resetData')) return;
+        if (dashboard.confirmDataCleanup.disabled) return;
+        dashboard.confirmDataCleanup.disabled = true;
+        dashboard.confirmDataCleanup.textContent = 'Resetting data…';
+        try {
+          await dashboard.recentLogin.require();
+          const clearEvents = dashboard.clearEventData.checked;
+          const clearFines = dashboard.clearFineData.checked;
+          const [
+            eventSnapshot,
+            attendanceSnapshot,
+            dismissedSnapshot,
+            geofenceSnapshot,
+            fineSnapshot,
+          ] = await Promise.all([
+            clearEvents ? getDocs(collection(db, 'events')) : Promise.resolve(null),
+            clearEvents ? getDocs(collection(db, 'attendance')) : Promise.resolve(null),
+            clearEvents ? getDocs(collection(db, 'dismissedHistory')) : Promise.resolve(null),
+            clearEvents ? getDocs(collection(db, 'eventGeofences')) : Promise.resolve(null),
+            clearFines ? getDocs(collection(db, 'fines')) : Promise.resolve(null),
+          ]);
+          await Promise.all([
+            eventSnapshot
+              ? dashboard.writeInBatches(eventSnapshot.docs, (batch, item) =>
+                  batch.delete(item.ref)
+                )
+              : Promise.resolve(),
+            attendanceSnapshot
+              ? dashboard.writeInBatches(attendanceSnapshot.docs, (batch, item) =>
+                  batch.delete(item.ref)
+                )
+              : Promise.resolve(),
+            dismissedSnapshot
+              ? dashboard.writeInBatches(dismissedSnapshot.docs, (batch, item) =>
+                  batch.delete(item.ref)
+                )
+              : Promise.resolve(),
+            geofenceSnapshot
+              ? dashboard.writeInBatches(geofenceSnapshot.docs, (batch, item) =>
+                  batch.delete(item.ref)
+                )
+              : Promise.resolve(),
+            fineSnapshot
+              ? dashboard.writeInBatches(fineSnapshot.docs, (batch, item) => batch.delete(item.ref))
+              : Promise.resolve(),
+          ]);
+          if (clearEvents) {
+            const rosters = await getDocs(collection(db, 'eventRosters'));
+            await dashboard.writeInBatches(rosters.docs, (batch, item) => batch.delete(item.ref));
+          }
+          const counts = {
+            events: eventSnapshot?.size || 0,
+            attendance: attendanceSnapshot?.size || 0,
+            fines: fineSnapshot?.size || 0,
+          };
+          dashboard.closeDataCleanupModal();
+          const eventFollowUp = clearEvents
+            ? ' Linked event areas and dismissed-event history were also removed.'
+            : '';
+          showDashboardToast(
+            'Operational data reset',
+            `${counts.events || 0} event${counts.events === 1 ? '' : 's'}, ${counts.attendance || 0} attendance record${counts.attendance === 1 ? '' : 's'}, and ${counts.fines || 0} fine${counts.fines === 1 ? '' : 's'} were removed.${eventFollowUp}`
+          );
+        } catch (error) {
+          const code = firebaseErrorCode(error);
+          showDashboardToast(
+            'Unable to reset data',
+            code === 'permission-denied'
+              ? 'Only the Super Admin can reset operational data. Deploy the latest Firestore Rules, then sign in again.'
+              : error.message || 'Try again after refreshing the dashboard.'
+          );
+          dashboard.updateDataCleanupState();
+        } finally {
+          dashboard.confirmDataCleanup.textContent = 'Reset selected data';
+        }
       }
-      const counts = {
-        events: eventSnapshot?.size || 0,
-        attendance: attendanceSnapshot?.size || 0,
-        fines: fineSnapshot?.size || 0,
-      };
-      dashboard.closeDataCleanupModal();
-      const eventFollowUp = clearEvents
-        ? ' Linked event areas and dismissed-event history were also removed.'
-        : '';
-      showDashboardToast(
-        'Operational data reset',
-        `${counts.events || 0} event${counts.events === 1 ? '' : 's'}, ${counts.attendance || 0} attendance record${counts.attendance === 1 ? '' : 's'}, and ${counts.fines || 0} fine${counts.fines === 1 ? '' : 's'} were removed.${eventFollowUp}`
-      );
-    } catch (error) {
-      const code = firebaseErrorCode(error);
-      showDashboardToast(
-        'Unable to reset data',
-        code === 'permission-denied'
-          ? 'Only the Super Admin can reset operational data. Deploy the latest Firestore Rules, then sign in again.'
-          : error.message || 'Try again after refreshing the dashboard.'
-      );
-      dashboard.updateDataCleanupState();
-    } finally {
-      dashboard.confirmDataCleanup.textContent = 'Reset selected data';
-    }
+    );
   }
   async handleSyncAttendanceNowClick() {
-    const dashboard = this;
-    if (!dashboard.canManuallySyncAttendance) return;
-    if (!dashboard.attendanceSyncService) return;
-    dashboard.syncAttendanceNow.disabled = true;
-    try {
-      if (activeView === 'attendance-line') await dashboard.historyController.reload();
-      else if (activeView === 'dashboard') await dashboard.liveAttendanceSyncService.syncNow();
-      else if (
-        activeView === 'assign-fine' &&
-        dashboard.fineAttendanceActive &&
-        dashboard.fineAttendanceUid
-      )
-        await dashboard.attendanceSyncService.syncNow();
-      else return;
-      showDashboardToast('Attendance synced', 'The Attendance Line was refreshed from Firestore.');
-    } catch (error) {
-      const message =
-        firebaseErrorCode(error) === 'permission-denied'
-          ? 'Firestore denied this server refresh. Confirm the deployed rules recognize your active attendance-management role, then sign out and sign in again.'
-          : 'Firestore could not refresh attendance. Check your connection and try again.';
-      showDashboardToast('Attendance sync failed', message);
-    } finally {
-      dashboard.syncAttendanceNow.disabled = false;
-    }
+    return withButtonProgress(
+      () => this.syncAttendanceNow,
+      async () => {
+        const dashboard = this;
+        if (!dashboard.canManuallySyncAttendance) return;
+        if (!dashboard.attendanceSyncService) return;
+        dashboard.syncAttendanceNow.disabled = true;
+        try {
+          if (activeView === 'attendance-line') await dashboard.historyController.reload();
+          else if (activeView === 'dashboard') await dashboard.liveAttendanceSyncService.syncNow();
+          else if (
+            activeView === 'assign-fine' &&
+            dashboard.fineAttendanceActive &&
+            dashboard.fineAttendanceUid
+          )
+            await dashboard.attendanceSyncService.syncNow();
+          else return;
+          showDashboardToast(
+            'Attendance synced',
+            'The Attendance Line was refreshed from Firestore.'
+          );
+        } catch (error) {
+          const message =
+            firebaseErrorCode(error) === 'permission-denied'
+              ? 'Firestore denied this server refresh. Confirm the deployed rules recognize your active attendance-management role, then sign out and sign in again.'
+              : 'Firestore could not refresh attendance. Check your connection and try again.';
+          showDashboardToast('Attendance sync failed', message);
+        } finally {
+          dashboard.syncAttendanceNow.disabled = false;
+        }
+      }
+    );
   }
   async handleFineFormSubmit(event) {
-    event.preventDefault();
-    if (this.fineAssignmentPending) return;
-    this.fineAssignmentPending = true;
-    try {
-      return await this.submitFine(event);
-    } finally {
-      this.fineAssignmentPending = false;
-    }
+    return withButtonProgress(
+      () => event.target?.querySelector?.('[type="submit"]'),
+      async () => {
+        event.preventDefault();
+        if (this.fineAssignmentPending) return;
+        this.fineAssignmentPending = true;
+        try {
+          return await this.submitFine(event);
+        } finally {
+          this.fineAssignmentPending = false;
+        }
+      }
+    );
   }
   async submitFine(event) {
     const dashboard = this;
@@ -4043,7 +4123,10 @@ export class AdminDashboard {
       )
         return;
       await dashboard.recentLogin.require();
-      await deleteDoc(doc(db, 'fines', fine.id));
+      await withButtonProgress(
+        () => button,
+        () => deleteDoc(doc(db, 'fines', fine.id))
+      );
       showDashboardToast('Fine removed', 'The community-service requirement was removed.');
     } catch (error) {
       showDashboardToast('Unable to remove fine', error.message);
@@ -4063,17 +4146,22 @@ export class AdminDashboard {
     dashboard.fineStudent.focus();
   }
   async handleEventFormSubmit(submitEvent) {
-    submitEvent.preventDefault();
-    if (this.eventSaveBusy) return;
-    this.eventSaveBusy = true;
-    const button = this.document.querySelector('#eventSubmitButton');
-    button.disabled = true;
-    try {
-      return await AdminDashboard.prototype.saveEventForm.call(this, submitEvent);
-    } finally {
-      this.eventSaveBusy = false;
-      button.disabled = false;
-    }
+    return withButtonProgress(
+      () => (this.document || globalThis.document)?.querySelector('#eventSubmitButton'),
+      async () => {
+        submitEvent.preventDefault();
+        if (this.eventSaveBusy) return;
+        this.eventSaveBusy = true;
+        const button = this.document.querySelector('#eventSubmitButton');
+        button.disabled = true;
+        try {
+          return await AdminDashboard.prototype.saveEventForm.call(this, submitEvent);
+        } finally {
+          this.eventSaveBusy = false;
+          button.disabled = false;
+        }
+      }
+    );
   }
   async saveEventForm(submitEvent) {
     const dashboard = this;
@@ -4519,188 +4607,199 @@ export class AdminDashboard {
       dashboard.closePastEventRemovalModal();
   }
   async handleConfirmPastEventRemovalClick() {
-    const dashboard = this;
-    if (!dashboard.can('deleteEvents')) return;
-    if (!dashboard.selectedPastEventForRemoval || !dashboard.pastEventCountReady) return;
-    const event = dashboard.selectedPastEventForRemoval;
-    const button = dashboard.document.querySelector('#confirmPastEventRemoval');
-    button.disabled = true;
-    button.textContent = 'Removing event…';
-    try {
-      const removedRecords = await dashboard.removeEventAndRecords(event);
-      dashboard.closePastEventRemovalModal();
-      showDashboardToast(
-        'Event removed',
-        `${event.name} and ${removedRecords} linked attendance record${removedRecords === 1 ? '' : 's'} were removed.`
-      );
-    } catch (error) {
-      showDashboardToast('Unable to remove event', error.message || 'Try again.');
-    } finally {
-      button.disabled = false;
-      button.textContent = 'Remove event';
-    }
+    return withButtonProgress(
+      () => (this.document || globalThis.document)?.querySelector('#confirmPastEventRemoval'),
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('deleteEvents')) return;
+        if (!dashboard.selectedPastEventForRemoval || !dashboard.pastEventCountReady) return;
+        const event = dashboard.selectedPastEventForRemoval;
+        const button = dashboard.document.querySelector('#confirmPastEventRemoval');
+        button.disabled = true;
+        button.textContent = 'Removing event…';
+        try {
+          const removedRecords = await dashboard.removeEventAndRecords(event);
+          dashboard.closePastEventRemovalModal();
+          showDashboardToast(
+            'Event removed',
+            `${event.name} and ${removedRecords} linked attendance record${removedRecords === 1 ? '' : 's'} were removed.`
+          );
+        } catch (error) {
+          showDashboardToast('Unable to remove event', error.message || 'Try again.');
+        } finally {
+          button.disabled = false;
+          button.textContent = 'Remove event';
+        }
+      }
+    );
   }
   async handleStudentFormSubmit(submitEvent) {
-    const dashboard = this;
-    if (!dashboard.can('addStudents') || !dashboard.can('editStudents')) {
-      submitEvent.preventDefault();
-      return;
-    }
-    submitEvent.preventDefault();
-    if (dashboard.studentAccountBusy) return;
-    const uid = dashboard.document.querySelector('#originalStudentId').value;
-    let savedUid = uid;
-    let hometown;
-    try {
-      hometown = hometownForm(dashboard.document, 'managed');
-    } catch (error) {
-      showDashboardToast('Invalid hometown', error.message);
-      return;
-    }
-    const student = {
-      ...hometown,
-      accountId: dashboard.document.querySelector('#managedStudentId').value.trim(),
-      firstName: dashboard.document.querySelector('#managedFirstName').value.trim(),
-      middleName: dashboard.document.querySelector('#managedMiddleName').value.trim(),
-      lastName: dashboard.document.querySelector('#managedLastName').value.trim(),
-      birthday: dashboard.document.querySelector('#managedBirthday').value,
-      gender: GenderPolicy.normalize(dashboard.document.querySelector('#managedGender').value),
-      course: CoursePolicy.normalize(dashboard.document.querySelector('#managedCourse').value),
-      section: dashboard.document.querySelector('#managedSection').value,
-      password: dashboard.document.querySelector('#managedPassword').value,
-      email: dashboard.document.querySelector('#managedEmail').value.trim(),
-      phone: dashboard.document.querySelector('#managedPhone').value.trim(),
-    };
-    if (!/^[A-Za-z0-9._-]+$/.test(student.accountId)) {
-      showDashboardToast(
-        'Invalid Student ID',
-        'Use only letters, numbers, periods, underscores, or dashes.'
-      );
-      return;
-    }
-    if (!uid) {
-      try {
-        student.password = StudentPasswordPolicy.birthdayPassword(student.birthday);
-      } catch (error) {
-        showDashboardToast('Birthday required', error.message);
-        return;
-      }
-    }
-    dashboard.studentAccountBusy = true;
-    dashboard.document.querySelector('#studentSubmitButton').disabled = true;
-    try {
-      if (uid) {
-        const studentIdKey = student.accountId.toLowerCase();
-        const { password, ...profile } = student;
-        const existingStudent = dashboard.students.find((s) => s.uid === uid);
-        if (!existingStudent || existingStudent.accountId !== student.accountId) {
+    return withButtonProgress(
+      () => (this.document || globalThis.document)?.querySelector('#studentSubmitButton'),
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('addStudents') || !dashboard.can('editStudents')) {
+          submitEvent.preventDefault();
+          return;
+        }
+        submitEvent.preventDefault();
+        if (dashboard.studentAccountBusy) return;
+        const uid = dashboard.document.querySelector('#originalStudentId').value;
+        let savedUid = uid;
+        let hometown;
+        try {
+          hometown = hometownForm(dashboard.document, 'managed');
+        } catch (error) {
+          showDashboardToast('Invalid hometown', error.message);
+          return;
+        }
+        const student = {
+          ...hometown,
+          accountId: dashboard.document.querySelector('#managedStudentId').value.trim(),
+          firstName: dashboard.document.querySelector('#managedFirstName').value.trim(),
+          middleName: dashboard.document.querySelector('#managedMiddleName').value.trim(),
+          lastName: dashboard.document.querySelector('#managedLastName').value.trim(),
+          birthday: dashboard.document.querySelector('#managedBirthday').value,
+          gender: GenderPolicy.normalize(dashboard.document.querySelector('#managedGender').value),
+          course: CoursePolicy.normalize(dashboard.document.querySelector('#managedCourse').value),
+          section: dashboard.document.querySelector('#managedSection').value,
+          password: dashboard.document.querySelector('#managedPassword').value,
+          email: dashboard.document.querySelector('#managedEmail').value.trim(),
+          phone: dashboard.document.querySelector('#managedPhone').value.trim(),
+        };
+        if (!/^[A-Za-z0-9._-]+$/.test(student.accountId)) {
           showDashboardToast(
-            'Use Correct ID',
-            'Correct the login ID through the Correct ID action in Modify Students, then reopen this profile.'
+            'Invalid Student ID',
+            'Use only letters, numbers, periods, underscores, or dashes.'
           );
           return;
         }
-        const studentBatch = writeBatch(db);
-        studentBatch.set(
-          doc(db, 'students', uid),
-          {
-            ...profile,
-            accountIdKey: studentIdKey,
-            grade: deleteField(),
-            adviser: deleteField(),
-            updatedAt: serverTimestamp(),
-          },
-          {
-            merge: true,
+        if (!uid) {
+          try {
+            student.password = StudentPasswordPolicy.birthdayPassword(student.birthday);
+          } catch (error) {
+            showDashboardToast('Birthday required', error.message);
+            return;
           }
-        );
-        await studentBatch.commit();
-      } else {
-        const studentIdKey = student.accountId.toLowerCase();
-        const idReference = doc(db, 'studentIds', studentIdKey);
-        const idSnapshot = await getDoc(idReference);
-        if (idSnapshot.exists()) {
-          const indexedUid = idSnapshot.data()?.uid;
-          if (typeof indexedUid === 'string' && indexedUid) {
-            const indexedProfile = await getDoc(doc(db, 'students', indexedUid));
-            if (indexedProfile.exists()) {
+        }
+        dashboard.studentAccountBusy = true;
+        dashboard.document.querySelector('#studentSubmitButton').disabled = true;
+        try {
+          if (uid) {
+            const studentIdKey = student.accountId.toLowerCase();
+            const { password, ...profile } = student;
+            const existingStudent = dashboard.students.find((s) => s.uid === uid);
+            if (!existingStudent || existingStudent.accountId !== student.accountId) {
               showDashboardToast(
-                'Student ID taken',
-                'This Student ID is already registered by another student.'
+                'Use Correct ID',
+                'Correct the login ID through the Correct ID action in Modify Students, then reopen this profile.'
               );
               return;
             }
+            const studentBatch = writeBatch(db);
+            studentBatch.set(
+              doc(db, 'students', uid),
+              {
+                ...profile,
+                accountIdKey: studentIdKey,
+                grade: deleteField(),
+                adviser: deleteField(),
+                updatedAt: serverTimestamp(),
+              },
+              {
+                merge: true,
+              }
+            );
+            await studentBatch.commit();
+          } else {
+            const studentIdKey = student.accountId.toLowerCase();
+            const idReference = doc(db, 'studentIds', studentIdKey);
+            const idSnapshot = await getDoc(idReference);
+            if (idSnapshot.exists()) {
+              const indexedUid = idSnapshot.data()?.uid;
+              if (typeof indexedUid === 'string' && indexedUid) {
+                const indexedProfile = await getDoc(doc(db, 'students', indexedUid));
+                if (indexedProfile.exists()) {
+                  showDashboardToast(
+                    'Student ID taken',
+                    'This Student ID is already registered by another student.'
+                  );
+                  return;
+                }
+              }
+              await deleteDoc(idReference);
+            }
+            const authEmail = studentIdToEmail(student.accountId);
+            const { auth: studentProvisioningAuth } = getStudentProvisioningServices();
+            let credential;
+            try {
+              credential = await createUserWithEmailAndPassword(
+                studentProvisioningAuth,
+                authEmail,
+                student.password
+              );
+              savedUid = credential.user.uid;
+              await updateProfile(credential.user, {
+                displayName: [student.firstName, student.middleName, student.lastName]
+                  .filter(Boolean)
+                  .join(' '),
+              });
+              const { password, ...profile } = student;
+              const registration = writeBatch(db);
+              registration.set(doc(db, 'students', credential.user.uid), {
+                ...profile,
+                accountIdKey: studentIdKey,
+                uid: credential.user.uid,
+                authEmail,
+                active: true,
+                role: 'student',
+                mustChangePassword: true,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+              registration.set(idReference, {
+                studentId: student.accountId,
+                uid: credential.user.uid,
+                createdAt: serverTimestamp(),
+              });
+              await registration.commit();
+            } catch (error) {
+              if (credential?.user) await deleteUser(credential.user).catch(() => {});
+              throw error;
+            } finally {
+              await signOut(studentProvisioningAuth).catch(() => {});
+            }
           }
-          await deleteDoc(idReference);
-        }
-        const authEmail = studentIdToEmail(student.accountId);
-        const { auth: studentProvisioningAuth } = getStudentProvisioningServices();
-        let credential;
-        try {
-          credential = await createUserWithEmailAndPassword(
-            studentProvisioningAuth,
-            authEmail,
-            student.password
+          dashboard.resetStudentForm();
+          await dashboard.syncDirectoryStudent(savedUid);
+          openView('modify-students');
+          showDashboardToast(
+            uid ? 'Student updated' : 'Student created',
+            uid
+              ? `${student.accountId} was updated. The password is unchanged.`
+              : `${student.accountId} can sign in with their birthday (MMDDYYYY), then create a new password.`
           );
-          savedUid = credential.user.uid;
-          await updateProfile(credential.user, {
-            displayName: [student.firstName, student.middleName, student.lastName]
-              .filter(Boolean)
-              .join(' '),
-          });
-          const { password, ...profile } = student;
-          const registration = writeBatch(db);
-          registration.set(doc(db, 'students', credential.user.uid), {
-            ...profile,
-            accountIdKey: studentIdKey,
-            uid: credential.user.uid,
-            authEmail,
-            active: true,
-            role: 'student',
-            mustChangePassword: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          registration.set(idReference, {
-            studentId: student.accountId,
-            uid: credential.user.uid,
-            createdAt: serverTimestamp(),
-          });
-          await registration.commit();
         } catch (error) {
-          if (credential?.user) await deleteUser(credential.user).catch(() => {});
-          throw error;
+          console.error('FULL FIREBASE ERROR:', error);
+          const messages = {
+            'auth/email-already-in-use':
+              'This Student ID already has a Firebase login. Remove it from Firebase Authentication, or use the student’s password to clear the account first.',
+            'auth/invalid-email': 'The Student ID could not be used as a login.',
+            'auth/weak-password': 'The password must contain at least 6 characters.',
+            'permission-denied':
+              'Registration was rejected. Deploy the latest Firestore rules, then try again.',
+            'firestore/permission-denied':
+              'Registration was rejected. Deploy the latest Firestore rules, then try again.',
+          };
+          const message =
+            messages[error.code] || error.message || 'The student could not be saved.';
+          showDashboardToast('Unable to save student', message);
         } finally {
-          await signOut(studentProvisioningAuth).catch(() => {});
+          dashboard.studentAccountBusy = false;
+          dashboard.document.querySelector('#studentSubmitButton').disabled = false;
         }
       }
-      dashboard.resetStudentForm();
-      await dashboard.syncDirectoryStudent(savedUid);
-      openView('modify-students');
-      showDashboardToast(
-        uid ? 'Student updated' : 'Student created',
-        uid
-          ? `${student.accountId} was updated. The password is unchanged.`
-          : `${student.accountId} can sign in with their birthday (MMDDYYYY), then create a new password.`
-      );
-    } catch (error) {
-      console.error('FULL FIREBASE ERROR:', error);
-      const messages = {
-        'auth/email-already-in-use':
-          'This Student ID already has a Firebase login. Remove it from Firebase Authentication, or use the student’s password to clear the account first.',
-        'auth/invalid-email': 'The Student ID could not be used as a login.',
-        'auth/weak-password': 'The password must contain at least 6 characters.',
-        'permission-denied':
-          'Registration was rejected. Deploy the latest Firestore rules, then try again.',
-        'firestore/permission-denied':
-          'Registration was rejected. Deploy the latest Firestore rules, then try again.',
-      };
-      const message = messages[error.code] || error.message || 'The student could not be saved.';
-      showDashboardToast('Unable to save student', message);
-    } finally {
-      dashboard.studentAccountBusy = false;
-      dashboard.document.querySelector('#studentSubmitButton').disabled = false;
-    }
+    );
   }
   handleCancelStudentFormClick() {
     const dashboard = this;
@@ -4761,111 +4860,118 @@ export class AdminDashboard {
     dashboard.openRoleChangeModal(student, role, selector);
   }
   async handleConfirmRoleChangeClick() {
-    const dashboard = this;
-    if (!dashboard.can('changeRoles')) return;
-    if (!dashboard.pendingRoleChange) return;
-    const reason = dashboard.document.querySelector('#roleChangeReason').value.trim();
-    if (reason.length < 5 || reason.length > 1000) {
-      showDashboardToast(
-        'Reason required',
-        'Enter a reason for this role change (5–1000 characters).'
-      );
-      return;
-    }
-    try {
-      await dashboard.recentLogin.require();
-    } catch (error) {
-      showDashboardToast('Role unchanged', error.message);
-      return;
-    }
-    // Re-read after the confirmation dialog: the original modal may have changed.
-    if (!dashboard.pendingRoleChange) return;
-    const { student, role, previousRole, selector } = dashboard.pendingRoleChange;
-    selector.disabled = true;
-    dashboard.confirmRoleChange.disabled = true;
-    dashboard.confirmRoleChange.textContent = 'Updating role…';
-    const roleBatch = writeBatch(db);
-    roleBatch.set(
-      doc(db, 'students', student.uid),
-      {
-        role,
-        updatedAt: serverTimestamp(),
-        roleUpdatedAt: serverTimestamp(),
-        roleUpdatedBy: currentUser.uid,
-      },
-      {
-        merge: true,
-      }
-    );
-    roleBatch.set(
-      doc(collection(db, 'activityLogs')),
-      activityRecord({
-        action: 'role-changed',
-        actorUid: currentUser.uid,
-        subjectUid: student.uid,
-        subjectId: student.accountId,
-        subjectName: [student.firstName, student.middleName, student.lastName]
-          .filter(Boolean)
-          .join(' '),
-        reason,
-        before: activitySnapshot('role', { role: previousRole }),
-        after: activitySnapshot('role', { role }),
-        createdAt: serverTimestamp(),
-      })
-    );
-    const roleWrite = roleBatch.commit().then(() => dashboard.syncDirectoryStudent(student.uid));
-    let syncTimer;
-    try {
-      const acknowledged = await Promise.race([
-        roleWrite.then(() => true),
-        new Promise((resolve) => {
-          syncTimer = dashboard.window.setTimeout(() => resolve(false), 10000);
-        }),
-      ]);
-      if (!acknowledged) {
-        dashboard.pendingRoleWrites.set(student.uid, {
-          role,
-          previousRole,
-          selector,
-        });
-        dashboard.pendingRoleChange = undefined;
-        dashboard.roleChangeModal.hidden = true;
-        showDashboardToast(
-          'Role update still syncing',
-          `${student.accountId}'s change was queued locally and is waiting for Firestore. Do not submit it again; Presence will confirm once the server responds.`
+    return withButtonProgress(
+      () => this.confirmRoleChange,
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('changeRoles')) return;
+        if (!dashboard.pendingRoleChange) return;
+        const reason = dashboard.document.querySelector('#roleChangeReason').value.trim();
+        if (reason.length < 5 || reason.length > 1000) {
+          showDashboardToast(
+            'Reason required',
+            'Enter a reason for this role change (5–1000 characters).'
+          );
+          return;
+        }
+        try {
+          await dashboard.recentLogin.require();
+        } catch (error) {
+          showDashboardToast('Role unchanged', error.message);
+          return;
+        }
+        // Re-read after the confirmation dialog: the original modal may have changed.
+        if (!dashboard.pendingRoleChange) return;
+        const { student, role, previousRole, selector } = dashboard.pendingRoleChange;
+        selector.disabled = true;
+        dashboard.confirmRoleChange.disabled = true;
+        dashboard.confirmRoleChange.textContent = 'Updating role…';
+        const roleBatch = writeBatch(db);
+        roleBatch.set(
+          doc(db, 'students', student.uid),
+          {
+            role,
+            updatedAt: serverTimestamp(),
+            roleUpdatedAt: serverTimestamp(),
+            roleUpdatedBy: currentUser.uid,
+          },
+          {
+            merge: true,
+          }
         );
-        roleWrite
-          .then(() => {
-            dashboard.pendingRoleWrites.delete(student.uid);
-            showDashboardToast(
-              'Role updated',
-              `${student.accountId} is now ${roleLabel(role)}. They must sign out and sign back in for the new access to apply.`
-            );
+        roleBatch.set(
+          doc(collection(db, 'activityLogs')),
+          activityRecord({
+            action: 'role-changed',
+            actorUid: currentUser.uid,
+            subjectUid: student.uid,
+            subjectId: student.accountId,
+            subjectName: [student.firstName, student.middleName, student.lastName]
+              .filter(Boolean)
+              .join(' '),
+            reason,
+            before: activitySnapshot('role', { role: previousRole }),
+            after: activitySnapshot('role', { role }),
+            createdAt: serverTimestamp(),
           })
-          .catch((error) => {
-            dashboard.pendingRoleWrites.delete(student.uid);
-            if (selector.value === role) selector.value = previousRole;
-            showDashboardToast('Unable to update role', roleChangeErrorMessage(error));
-          });
-        return;
+        );
+        const roleWrite = roleBatch
+          .commit()
+          .then(() => dashboard.syncDirectoryStudent(student.uid));
+        let syncTimer;
+        try {
+          const acknowledged = await Promise.race([
+            roleWrite.then(() => true),
+            new Promise((resolve) => {
+              syncTimer = dashboard.window.setTimeout(() => resolve(false), 10000);
+            }),
+          ]);
+          if (!acknowledged) {
+            dashboard.pendingRoleWrites.set(student.uid, {
+              role,
+              previousRole,
+              selector,
+            });
+            dashboard.pendingRoleChange = undefined;
+            dashboard.roleChangeModal.hidden = true;
+            showDashboardToast(
+              'Role update still syncing',
+              `${student.accountId}'s change was queued locally and is waiting for Firestore. Do not submit it again; Presence will confirm once the server responds.`
+            );
+            roleWrite
+              .then(() => {
+                dashboard.pendingRoleWrites.delete(student.uid);
+                showDashboardToast(
+                  'Role updated',
+                  `${student.accountId} is now ${roleLabel(role)}. They must sign out and sign back in for the new access to apply.`
+                );
+              })
+              .catch((error) => {
+                dashboard.pendingRoleWrites.delete(student.uid);
+                if (selector.value === role) selector.value = previousRole;
+                showDashboardToast('Unable to update role', roleChangeErrorMessage(error));
+              });
+            return;
+          }
+          dashboard.pendingRoleChange = undefined;
+          dashboard.roleChangeModal.hidden = true;
+          showDashboardToast(
+            'Role updated',
+            `${student.accountId} is now ${roleLabel(role)}. They must sign out and sign back in for the new access to apply.`
+          );
+        } catch (error) {
+          selector.value = previousRole;
+          dashboard.pendingRoleChange = undefined;
+          dashboard.roleChangeModal.hidden = true;
+          showDashboardToast('Unable to update role', roleChangeErrorMessage(error));
+        } finally {
+          dashboard.window.clearTimeout(syncTimer);
+          selector.disabled = false;
+          dashboard.confirmRoleChange.disabled = false;
+          dashboard.confirmRoleChange.textContent = 'Update role';
+        }
       }
-      dashboard.pendingRoleChange = undefined;
-      dashboard.roleChangeModal.hidden = true;
-      showDashboardToast(
-        'Role updated',
-        `${student.accountId} is now ${roleLabel(role)}. They must sign out and sign back in for the new access to apply.`
-      );
-    } catch (error) {
-      selector.value = previousRole;
-      dashboard.pendingRoleChange = undefined;
-      dashboard.roleChangeModal.hidden = true;
-      showDashboardToast('Unable to update role', roleChangeErrorMessage(error));
-    } finally {
-      dashboard.window.clearTimeout(syncTimer);
-      selector.disabled = false;
-      dashboard.confirmRoleChange.disabled = false;
-      dashboard.confirmRoleChange.textContent = 'Update role';
-    }
+    );
   }
   handleStudentMobileCardsClick(clickEvent) {
     const dashboard = this;
@@ -4979,184 +5085,212 @@ export class AdminDashboard {
     return renewed;
   }
   async handlePasswordChangeFormSubmit(submitEvent) {
-    const dashboard = this;
-    if (!dashboard.can('changePasswords')) {
-      submitEvent.preventDefault();
-      return;
-    }
-    submitEvent.preventDefault();
-    if (!dashboard.selectedPasswordStudent) return;
-    if (
-      dashboard.studentPasswordResetBusy ||
-      !dashboard.document.querySelector('#temporaryPasswordResult').hidden
-    )
-      return;
-    const student = dashboard.selectedPasswordStudent;
-    const currentPassword = dashboard.document.querySelector('#currentStudentPassword').value;
-    const reason = dashboard.document.querySelector('#studentPasswordResetReason').value.trim();
-    if (reason.length < 5) {
-      showDashboardToast('Reason required', 'Enter at least 5 characters.');
-      return;
-    }
-    dashboard.studentPasswordResetBusy = true;
-    const submit = dashboard.document.querySelector('#passwordResetSubmit');
-    submit.disabled = true;
-    submit.textContent = 'Resetting…';
-    let sessionReady = !dashboard.subscriptions?.passwordSyncPaused;
-    const finishSync = DeviceSessionController.pausePasswordSync(
-      dashboard.subscriptions,
-      dashboard.window
+    return withButtonProgress(
+      () => (this.document || globalThis.document)?.querySelector('#passwordResetSubmit'),
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('changePasswords')) {
+          submitEvent.preventDefault();
+          return;
+        }
+        submitEvent.preventDefault();
+        if (!dashboard.selectedPasswordStudent) return;
+        if (
+          dashboard.studentPasswordResetBusy ||
+          !dashboard.document.querySelector('#temporaryPasswordResult').hidden
+        )
+          return;
+        const student = dashboard.selectedPasswordStudent;
+        const currentPassword = dashboard.document.querySelector('#currentStudentPassword').value;
+        const reason = dashboard.document.querySelector('#studentPasswordResetReason').value.trim();
+        if (reason.length < 5) {
+          showDashboardToast('Reason required', 'Enter at least 5 characters.');
+          return;
+        }
+        dashboard.studentPasswordResetBusy = true;
+        const submit = dashboard.document.querySelector('#passwordResetSubmit');
+        submit.disabled = true;
+        submit.textContent = 'Resetting…';
+        let sessionReady = !dashboard.subscriptions?.passwordSyncPaused;
+        const finishSync = DeviceSessionController.pausePasswordSync(
+          dashboard.subscriptions,
+          dashboard.window
+        );
+        try {
+          await reauthenticateWithCredential(
+            auth.currentUser,
+            EmailAuthProvider.credential(auth.currentUser.email, currentPassword)
+          );
+          sessionReady = false;
+          if (dashboard.document.body.hasAttribute?.('data-device-session-enabled'))
+            await dashboard.restoreAdminPasswordSession(auth.currentUser);
+          sessionReady = true;
+          dashboard.document.querySelector('#currentStudentPassword').value = '';
+          dashboard.passwordResetApi ||= new PasswordResetApi();
+          const result = await dashboard.passwordResetApi.reset(
+            auth.currentUser,
+            student.uid,
+            reason
+          );
+          if (
+            !dashboard.scope.initialized ||
+            dashboard.selectedPasswordStudent?.uid !== student.uid
+          )
+            return;
+          dashboard.document.querySelector('#temporaryStudentPassword').value =
+            result.temporaryPassword;
+          dashboard.document.querySelector('#temporaryPasswordResult').hidden = false;
+          dashboard.document.querySelector('#passwordStudentName').textContent =
+            `Password reset for ${student.firstName} ${student.lastName} (${student.accountId}).`;
+          showDashboardToast(
+            'Student password reset',
+            'Copy the temporary password now and deliver it privately. The student must change it at login.'
+          );
+        } catch (error) {
+          submit.disabled = false;
+          showDashboardToast(
+            'Unable to confirm reset',
+            error.code?.startsWith('auth/')
+              ? 'Your admin password could not be verified. Sign in again if needed.'
+              : error.message || 'Retry later.'
+          );
+        } finally {
+          finishSync(sessionReady);
+          dashboard.studentPasswordResetBusy = false;
+          submit.textContent = 'Generate temporary password';
+          dashboard.document.querySelector('#currentStudentPassword').value = '';
+        }
+      }
     );
-    try {
-      await reauthenticateWithCredential(
-        auth.currentUser,
-        EmailAuthProvider.credential(auth.currentUser.email, currentPassword)
-      );
-      sessionReady = false;
-      if (dashboard.document.body.hasAttribute?.('data-device-session-enabled'))
-        await dashboard.restoreAdminPasswordSession(auth.currentUser);
-      sessionReady = true;
-      dashboard.document.querySelector('#currentStudentPassword').value = '';
-      dashboard.passwordResetApi ||= new PasswordResetApi();
-      const result = await dashboard.passwordResetApi.reset(auth.currentUser, student.uid, reason);
-      if (!dashboard.scope.initialized || dashboard.selectedPasswordStudent?.uid !== student.uid)
-        return;
-      dashboard.document.querySelector('#temporaryStudentPassword').value =
-        result.temporaryPassword;
-      dashboard.document.querySelector('#temporaryPasswordResult').hidden = false;
-      dashboard.document.querySelector('#passwordStudentName').textContent =
-        `Password reset for ${student.firstName} ${student.lastName} (${student.accountId}).`;
-      showDashboardToast(
-        'Student password reset',
-        'Copy the temporary password now and deliver it privately. The student must change it at login.'
-      );
-    } catch (error) {
-      submit.disabled = false;
-      showDashboardToast(
-        'Unable to confirm reset',
-        error.code?.startsWith('auth/')
-          ? 'Your admin password could not be verified. Sign in again if needed.'
-          : error.message || 'Retry later.'
-      );
-    } finally {
-      finishSync(sessionReady);
-      dashboard.studentPasswordResetBusy = false;
-      submit.textContent = 'Generate temporary password';
-      dashboard.document.querySelector('#currentStudentPassword').value = '';
-    }
   }
   async handleConfirmRemoveStudentClick() {
-    const dashboard = this;
-    if (!dashboard.can('deleteStudents')) return;
-    if (!dashboard.selectedRemovalStudent) return;
-    const currentPassword = dashboard.document.querySelector('#removeStudentPassword').value.trim();
-    if (currentPassword.length < 6) {
-      showDashboardToast(
-        'Student password required',
-        "Enter the student's current password before clearing the account."
-      );
-      dashboard.document.querySelector('#removeStudentPassword').focus();
-      return;
-    }
-    const studentToRemove = dashboard.selectedRemovalStudent;
-    const confirmButton = dashboard.document.querySelector('#confirmRemoveStudent');
-    confirmButton.disabled = true;
-    confirmButton.textContent = 'Removing account…';
-    let studentProvisioningAuth;
-    try {
-      await dashboard.recentLogin.require();
-      const latestProfile = await getDocFromServer(doc(db, 'students', studentToRemove.uid));
-      if (!latestProfile.exists())
-        throw Error('The student was already removed. Refresh the directory.');
-      Object.assign(studentToRemove, latestProfile.data(), { uid: studentToRemove.uid });
-      ({ auth: studentProvisioningAuth } = getStudentProvisioningServices());
-      await signOut(studentProvisioningAuth).catch(() => {});
-      const credential = await signInWithEmailAndPassword(
-        studentProvisioningAuth,
-        studentToRemove.authEmail || studentIdToEmail(studentToRemove.accountId),
-        currentPassword
-      );
-      if (credential.user.uid !== studentToRemove.uid)
-        throw new Error('The password does not match this student account.');
-      const [dismissedSnapshot, presenceSnapshot, studentAttendanceSnapshot] = await Promise.all([
-        ...['dismissedHistory', 'presenceSessions', 'attendance'].map((name) =>
-          getDocsFromServer(
-            query(collection(db, name), where('studentUid', '==', studentToRemove.uid))
-          )
-        ),
-      ]);
-      await deleteUser(credential.user);
-      const cleanup = writeBatch(db);
-      cleanup.delete(doc(db, 'students', studentToRemove.uid));
-      cleanup.delete(
-        doc(
-          db,
-          'studentIds',
-          studentToRemove.accountIdKey || studentToRemove.accountId.toLowerCase()
-        )
-      );
-      cleanup.delete(doc(db, 'faceRegistrations', studentToRemove.uid));
-      cleanup.delete(doc(db, 'presence', studentToRemove.uid));
-      studentAttendanceSnapshot.docs.forEach((record) => cleanup.delete(record.ref));
-      dismissedSnapshot.docs.forEach((record) => cleanup.delete(record.ref));
-      presenceSnapshot.docs.forEach((record) => cleanup.delete(record.ref));
-      await cleanup.commit();
-      await dashboard.syncDirectoryStudent(studentToRemove.uid);
-      await signOut(studentProvisioningAuth).catch(() => {});
-      if (dashboard.selectedManagedStudentUid === studentToRemove.uid)
-        dashboard.selectedManagedStudentUid = undefined;
-      dashboard.resetStudentForm();
-      dashboard.closeRemoveModal();
-      showDashboardToast(
-        'Account Completely Removed',
-        `${studentToRemove.accountId} and all saved student data were removed from Firebase.`
-      );
-    } catch (error) {
-      if (studentProvisioningAuth) await signOut(studentProvisioningAuth).catch(() => {});
-      confirmButton.disabled = false;
-      confirmButton.textContent = 'Remove account completely';
-      const message =
-        error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password'
-          ? 'The current student password is incorrect.'
-          : error.message || 'An error occurred while removing the account.';
-      showDashboardToast('Unable to remove account', message);
-    }
+    return withButtonProgress(
+      () => (this.document || globalThis.document)?.querySelector('#confirmRemoveStudent'),
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('deleteStudents')) return;
+        if (!dashboard.selectedRemovalStudent) return;
+        const currentPassword = dashboard.document
+          .querySelector('#removeStudentPassword')
+          .value.trim();
+        if (currentPassword.length < 6) {
+          showDashboardToast(
+            'Student password required',
+            "Enter the student's current password before clearing the account."
+          );
+          dashboard.document.querySelector('#removeStudentPassword').focus();
+          return;
+        }
+        const studentToRemove = dashboard.selectedRemovalStudent;
+        const confirmButton = dashboard.document.querySelector('#confirmRemoveStudent');
+        confirmButton.disabled = true;
+        confirmButton.textContent = 'Removing account…';
+        let studentProvisioningAuth;
+        try {
+          await dashboard.recentLogin.require();
+          const latestProfile = await getDocFromServer(doc(db, 'students', studentToRemove.uid));
+          if (!latestProfile.exists())
+            throw Error('The student was already removed. Refresh the directory.');
+          Object.assign(studentToRemove, latestProfile.data(), { uid: studentToRemove.uid });
+          ({ auth: studentProvisioningAuth } = getStudentProvisioningServices());
+          await signOut(studentProvisioningAuth).catch(() => {});
+          const credential = await signInWithEmailAndPassword(
+            studentProvisioningAuth,
+            studentToRemove.authEmail || studentIdToEmail(studentToRemove.accountId),
+            currentPassword
+          );
+          if (credential.user.uid !== studentToRemove.uid)
+            throw new Error('The password does not match this student account.');
+          const [dismissedSnapshot, presenceSnapshot, studentAttendanceSnapshot] =
+            await Promise.all([
+              ...['dismissedHistory', 'presenceSessions', 'attendance'].map((name) =>
+                getDocsFromServer(
+                  query(collection(db, name), where('studentUid', '==', studentToRemove.uid))
+                )
+              ),
+            ]);
+          await deleteUser(credential.user);
+          const cleanup = writeBatch(db);
+          cleanup.delete(doc(db, 'students', studentToRemove.uid));
+          cleanup.delete(
+            doc(
+              db,
+              'studentIds',
+              studentToRemove.accountIdKey || studentToRemove.accountId.toLowerCase()
+            )
+          );
+          cleanup.delete(doc(db, 'faceRegistrations', studentToRemove.uid));
+          cleanup.delete(doc(db, 'presence', studentToRemove.uid));
+          studentAttendanceSnapshot.docs.forEach((record) => cleanup.delete(record.ref));
+          dismissedSnapshot.docs.forEach((record) => cleanup.delete(record.ref));
+          presenceSnapshot.docs.forEach((record) => cleanup.delete(record.ref));
+          await cleanup.commit();
+          await dashboard.syncDirectoryStudent(studentToRemove.uid);
+          await signOut(studentProvisioningAuth).catch(() => {});
+          if (dashboard.selectedManagedStudentUid === studentToRemove.uid)
+            dashboard.selectedManagedStudentUid = undefined;
+          dashboard.resetStudentForm();
+          dashboard.closeRemoveModal();
+          showDashboardToast(
+            'Account Completely Removed',
+            `${studentToRemove.accountId} and all saved student data were removed from Firebase.`
+          );
+        } catch (error) {
+          if (studentProvisioningAuth) await signOut(studentProvisioningAuth).catch(() => {});
+          confirmButton.disabled = false;
+          confirmButton.textContent = 'Remove account completely';
+          const message =
+            error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password'
+              ? 'The current student password is incorrect.'
+              : error.message || 'An error occurred while removing the account.';
+          showDashboardToast('Unable to remove account', message);
+        }
+      }
+    );
   }
   async handleConfirmResetFaceClick() {
-    const dashboard = this;
-    if (!dashboard.can('resetFace')) return;
-    if (!dashboard.selectedFaceResetStudent || dashboard.faceResetPending) return;
-    const studentToReset = dashboard.selectedFaceResetStudent;
-    const confirmButton = dashboard.document.querySelector('#confirmResetFace');
-    const options = {
-      orphanOnly: dashboard.faceResetOrphanOnly,
-      recoverMissing: dashboard.document.querySelector('#recoverMissingFace').checked,
-      recoveryReason: dashboard.document.querySelector('#faceRecoveryReason').value.trim(),
-    };
-    if (options.recoverMissing && options.recoveryReason.length < 10) {
-      showDashboardToast(
-        'Recovery reason required',
-        'Explain how you verified removal (at least 10 characters).'
-      );
-      return;
-    }
-    confirmButton.disabled = true;
-    confirmButton.textContent = 'Resetting…';
-    dashboard.faceResetPending = true;
-    try {
-      const resetComplete = await dashboard.resetStudentFaceRegistration(studentToReset, options);
-      if (resetComplete && dashboard.selectedFaceResetStudent === studentToReset)
-        dashboard.closeResetFaceModal();
-    } catch (error) {
-      showDashboardToast(
-        'Unable to reset face',
-        error.message || 'Refresh student status before retrying.'
-      );
-    } finally {
-      dashboard.faceResetPending = false;
-      confirmButton.disabled = false;
-      confirmButton.textContent = 'Reset face registration';
-    }
+    return withButtonProgress(
+      () => (this.document || globalThis.document)?.querySelector('#confirmResetFace'),
+      async () => {
+        const dashboard = this;
+        if (!dashboard.can('resetFace')) return;
+        if (!dashboard.selectedFaceResetStudent || dashboard.faceResetPending) return;
+        const studentToReset = dashboard.selectedFaceResetStudent;
+        const confirmButton = dashboard.document.querySelector('#confirmResetFace');
+        const options = {
+          orphanOnly: dashboard.faceResetOrphanOnly,
+          recoverMissing: dashboard.document.querySelector('#recoverMissingFace').checked,
+          recoveryReason: dashboard.document.querySelector('#faceRecoveryReason').value.trim(),
+        };
+        if (options.recoverMissing && options.recoveryReason.length < 10) {
+          showDashboardToast(
+            'Recovery reason required',
+            'Explain how you verified removal (at least 10 characters).'
+          );
+          return;
+        }
+        confirmButton.disabled = true;
+        confirmButton.textContent = 'Resetting…';
+        dashboard.faceResetPending = true;
+        try {
+          const resetComplete = await dashboard.resetStudentFaceRegistration(
+            studentToReset,
+            options
+          );
+          if (resetComplete && dashboard.selectedFaceResetStudent === studentToReset)
+            dashboard.closeResetFaceModal();
+        } catch (error) {
+          showDashboardToast(
+            'Unable to reset face',
+            error.message || 'Refresh student status before retrying.'
+          );
+        } finally {
+          dashboard.faceResetPending = false;
+          confirmButton.disabled = false;
+          confirmButton.textContent = 'Reset face registration';
+        }
+      }
+    );
   }
   handlePasswordModalClick(event) {
     const dashboard = this;
@@ -5201,73 +5335,78 @@ export class AdminDashboard {
     dashboard.renderStudents();
   }
   async handleRefreshStudentStatusClick(event) {
-    const dashboard = this;
-    const button = event.currentTarget;
-    const originalText = button.textContent;
-    button.disabled = true;
-    button.classList.add('is-refreshing');
-    button.textContent = '↻ Refreshing…';
-    try {
-      const recent = (name) =>
-        query(
-          collection(db, name),
-          where('lastSeen', '>=', Timestamp.fromMillis(Date.now() - 135000))
-        );
-      if (D1_PRESENCE_ENABLED) await dashboard.refreshD1Presence();
-      if (D1_DIRECTORY_ENABLED) await dashboard.refreshDirectory(true);
-      const [
-        studentSnapshot,
-        presenceSnapshot,
-        legacyPresenceSnapshot,
-        attendanceSnapshot,
-        authoritySnapshot,
-      ] = await Promise.all([
-        D1_DIRECTORY_ENABLED ? null : getDocsFromServer(collection(db, 'students')),
-        getDocsFromServer(recent('presenceSessions')),
-        getDocsFromServer(recent('presence')),
-        getDocsFromServer(
-          query(
-            collection(db, 'attendance'),
-            where('eventDate', '==', DailyAttendanceClock.dateKey())
-          )
-        ),
-        getDocsFromServer(collection(db, 'accountSessions')),
-      ]);
-      dashboard.presenceAuthorityByUid = new Map(
-        authoritySnapshot.docs.map((item) => [item.id, item.data()])
-      );
-      if (studentSnapshot)
-        dashboard.students = studentSnapshot.docs.map((item) =>
-          CoursePolicy.profile({
-            uid: item.id,
+    return withButtonProgress(
+      () => event.currentTarget || event.target?.closest?.('button'),
+      async () => {
+        const dashboard = this;
+        const button = event.currentTarget;
+        const originalText = button.textContent;
+        button.disabled = true;
+        button.classList.add('is-refreshing');
+        button.textContent = '↻ Refreshing…';
+        try {
+          const recent = (name) =>
+            query(
+              collection(db, name),
+              where('lastSeen', '>=', Timestamp.fromMillis(Date.now() - 135000))
+            );
+          if (D1_PRESENCE_ENABLED) await dashboard.refreshD1Presence();
+          if (D1_DIRECTORY_ENABLED) await dashboard.refreshDirectory(true);
+          const [
+            studentSnapshot,
+            presenceSnapshot,
+            legacyPresenceSnapshot,
+            attendanceSnapshot,
+            authoritySnapshot,
+          ] = await Promise.all([
+            D1_DIRECTORY_ENABLED ? null : getDocsFromServer(collection(db, 'students')),
+            getDocsFromServer(recent('presenceSessions')),
+            getDocsFromServer(recent('presence')),
+            getDocsFromServer(
+              query(
+                collection(db, 'attendance'),
+                where('eventDate', '==', DailyAttendanceClock.dateKey())
+              )
+            ),
+            getDocsFromServer(collection(db, 'accountSessions')),
+          ]);
+          dashboard.presenceAuthorityByUid = new Map(
+            authoritySnapshot.docs.map((item) => [item.id, item.data()])
+          );
+          if (studentSnapshot)
+            dashboard.students = studentSnapshot.docs.map((item) =>
+              CoursePolicy.profile({
+                uid: item.id,
+                ...item.data(),
+              })
+            );
+          dashboard.setPresenceSessions(presenceSnapshot);
+          dashboard.legacyPresenceByUid = new Map(
+            legacyPresenceSnapshot.docs.map((item) => [item.id, item.data()])
+          );
+          dashboard.directoryAttendance = attendanceSnapshot.docs.map((item) => ({
+            id: item.id,
             ...item.data(),
-          })
-        );
-      dashboard.setPresenceSessions(presenceSnapshot);
-      dashboard.legacyPresenceByUid = new Map(
-        legacyPresenceSnapshot.docs.map((item) => [item.id, item.data()])
-      );
-      dashboard.directoryAttendance = attendanceSnapshot.docs.map((item) => ({
-        id: item.id,
-        ...item.data(),
-      }));
-      dashboard.renderStudents();
-      showDashboardToast(
-        'Student status refreshed',
-        'Online, offline, and last-active information is up to date.'
-      );
-    } catch (error) {
-      showDashboardToast(
-        'Unable to refresh status',
-        error.code === 'permission-denied'
-          ? 'Publish the latest database rules first.'
-          : 'Check your internet connection and try again.'
-      );
-    } finally {
-      button.disabled = false;
-      button.classList.remove('is-refreshing');
-      button.textContent = originalText;
-    }
+          }));
+          dashboard.renderStudents();
+          showDashboardToast(
+            'Student status refreshed',
+            'Online, offline, and last-active information is up to date.'
+          );
+        } catch (error) {
+          showDashboardToast(
+            'Unable to refresh status',
+            error.code === 'permission-denied'
+              ? 'Publish the latest database rules first.'
+              : 'Check your internet connection and try again.'
+          );
+        } finally {
+          button.disabled = false;
+          button.classList.remove('is-refreshing');
+          button.textContent = originalText;
+        }
+      }
+    );
   }
   handleWireDirectoryFiltersPresenceViewchange(event) {
     const dashboard = this;

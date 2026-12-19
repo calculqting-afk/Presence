@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import {
   collection,
   query,
@@ -332,93 +333,103 @@ export class AttendanceHistoryController {
     }
   }
   async reload() {
-    this.syncSessionControl();
-    const filters = this.filters();
-    if (filters.from && filters.to && filters.from > filters.to) {
-      this.notify('Invalid date range', 'The start date must not be after the end date.');
-      return;
-    }
-    // Keep the selected event's session pair in one bounded query so switching
-    // Morning/Afternoon/Both remains local and does not re-read the same event.
-    this.applied = {
-      ...filters,
-      eventIds: this.selectedSessions({ ...filters, session: 'both' }).map((event) => event.id),
-    };
-    this.suspend();
-    this.records = [];
-    this.cursor = null;
-    this.page = 0;
-    this.more = true;
-    this.verified = false;
-    if (this.requireEvent && (!filters.event || filters.event === 'all')) {
-      this.more = false;
-      this.onStatus({ state: 'idle' });
-      this.draw();
-      return;
-    }
-    const generation = this.generation;
-    await this.load();
-    if (generation !== this.generation || !this.repository.watch) return;
-    this.liveIds = new Set(this.records.map((record) => record.id));
-    this.unsubscribe = this.repository.watch(
-      this.applied,
-      (records, cursor) => {
-        if (generation !== this.generation) return;
-        const ids = new Set(records.map((record) => record.id));
-        const hasOlder = this.records.some((record) => !this.liveIds.has(record.id));
-        const last = records.at(-1);
-        const beyondBoundary = (record) =>
-          last &&
-          (record.eventDate < last.eventDate ||
-            (record.eventDate === last.eventDate && record.id < last.id));
-        const older = this.records.filter(
-          (record) =>
-            !ids.has(record.id) &&
-            (!this.liveIds.has(record.id) ||
-              (hasOlder && records.length === 100 && beyondBoundary(record)))
+    return withButtonProgress(
+      () => this.form?.querySelector('[type=submit]'),
+      async () => {
+        this.syncSessionControl();
+        const filters = this.filters();
+        if (filters.from && filters.to && filters.from > filters.to) {
+          this.notify('Invalid date range', 'The start date must not be after the end date.');
+          return;
+        }
+        // Keep the selected event's session pair in one bounded query so switching
+        // Morning/Afternoon/Both remains local and does not re-read the same event.
+        this.applied = {
+          ...filters,
+          eventIds: this.selectedSessions({ ...filters, session: 'both' }).map((event) => event.id),
+        };
+        this.suspend();
+        this.records = [];
+        this.cursor = null;
+        this.page = 0;
+        this.more = true;
+        this.verified = false;
+        if (this.requireEvent && (!filters.event || filters.event === 'all')) {
+          this.more = false;
+          this.onStatus({ state: 'idle' });
+          this.draw();
+          return;
+        }
+        const generation = this.generation;
+        await this.load();
+        if (generation !== this.generation || !this.repository.watch) return;
+        this.liveIds = new Set(this.records.map((record) => record.id));
+        this.unsubscribe = this.repository.watch(
+          this.applied,
+          (records, cursor) => {
+            if (generation !== this.generation) return;
+            const ids = new Set(records.map((record) => record.id));
+            const hasOlder = this.records.some((record) => !this.liveIds.has(record.id));
+            const last = records.at(-1);
+            const beyondBoundary = (record) =>
+              last &&
+              (record.eventDate < last.eventDate ||
+                (record.eventDate === last.eventDate && record.id < last.id));
+            const older = this.records.filter(
+              (record) =>
+                !ids.has(record.id) &&
+                (!this.liveIds.has(record.id) ||
+                  (hasOlder && records.length === 100 && beyondBoundary(record)))
+            );
+            if (!hasOlder) {
+              this.cursor = cursor;
+              this.more = records.length === 100;
+            }
+            this.records = [...records, ...older];
+            this.liveIds = ids;
+            this.draw();
+          },
+          (error) => {
+            if (generation === this.generation) {
+              this.onStatus({ state: 'error', error });
+              this.notify('Live history unavailable', error.message);
+            }
+          }
         );
-        if (!hasOlder) {
-          this.cursor = cursor;
-          this.more = records.length === 100;
-        }
-        this.records = [...records, ...older];
-        this.liveIds = ids;
-        this.draw();
-      },
-      (error) => {
-        if (generation === this.generation) {
-          this.onStatus({ state: 'error', error });
-          this.notify('Live history unavailable', error.message);
-        }
       }
     );
   }
   async load() {
-    if (this.busy || !this.more) return;
-    const generation = this.generation;
-    this.onStatus({ state: 'syncing' });
-    this.busy = true;
-    this.draw();
-    try {
-      const result = await this.repository.page({ ...this.applied, cursor: this.cursor });
-      if (generation !== this.generation) return;
-      const ids = new Set(this.records.map((record) => record.id));
-      this.records.push(...result.records.filter((record) => !ids.has(record.id)));
-      this.cursor = result.cursor;
-      this.more = result.more;
-      this.verified = true;
-      this.onStatus({ state: 'live', syncedAt: new Date() });
-    } catch (error) {
-      if (generation === this.generation) {
-        this.onStatus({ state: 'error', error });
-        this.notify('History unavailable', error.message || 'Please retry.');
-      }
-    } finally {
-      if (generation === this.generation) {
-        this.busy = false;
+    return withButtonProgress(
+      () => this.next,
+      async () => {
+        if (this.busy || !this.more) return;
+        const generation = this.generation;
+        this.onStatus({ state: 'syncing' });
+        this.busy = true;
         this.draw();
+        try {
+          const result = await this.repository.page({ ...this.applied, cursor: this.cursor });
+          if (generation !== this.generation) return;
+          const ids = new Set(this.records.map((record) => record.id));
+          this.records.push(...result.records.filter((record) => !ids.has(record.id)));
+          this.cursor = result.cursor;
+          this.more = result.more;
+          this.verified = true;
+          this.onStatus({ state: 'live', syncedAt: new Date() });
+        } catch (error) {
+          if (generation === this.generation) {
+            this.onStatus({ state: 'error', error });
+            this.notify('History unavailable', error.message || 'Please retry.');
+          }
+        } finally {
+          if (generation === this.generation) {
+            this.busy = false;
+            this.draw();
+          }
+        }
       }
-    }
+    );
   }
   displayRecords(filters = this.applied || this.filters()) {
     return this.prepareRecords(this.filtered(filters), {

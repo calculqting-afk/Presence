@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { FaceEnrollmentApi } from './FaceEnrollmentApi.js';
 
 // Photo viewer only. Cache is scoped to the signed-in actor and two students.
@@ -99,58 +100,66 @@ export class FaceEnrollmentReviewController {
     }
   }
   async load(generation, force = false) {
-    if (!this.valid(generation) || this.busy) return;
-    const uid = this.student.uid;
-    if (force) this.invalidate(uid);
-    const cached = this.cache.get(uid),
-      reuse = cached && this.now() - cached.at >= 0 && this.now() - cached.at < 60000;
-    if (!reuse && this.remaining()) {
-      this.retry(generation);
-      return;
-    }
-    this.window.clearTimeout(this.retryTimer);
-    this.dialog.querySelector('[data-retry]').hidden = true;
-    this.busy = true;
-    this.dialog.querySelector('[data-refresh]').disabled = true;
-    const image = this.dialog.querySelector('img');
-    image.removeAttribute('src');
-    image.hidden = true;
-    this.message('Loading registered photo…');
-    try {
-      const state = reuse ? cached.state : await this.api.call('read', { studentUid: uid });
-      if (!this.valid(generation)) return;
-      if (!state.registered) throw Error('This student has no saved registration photo.');
-      const photo = reuse ? cached.photo : await this.api.call('reference', { studentUid: uid });
-      if (!this.valid(generation)) return;
-      if (state.fileId && state.fileId !== photo.fileId)
-        throw Error('Registered photo changed. Refresh to load the latest photo.');
-      if (!reuse) this.remember(uid, state, photo);
-      image.src = photo.image;
-      image.hidden = false;
-      const badge = this.dialog.querySelector('[data-badge]');
-      badge.hidden = false;
-      badge.dataset.state = 'ready';
-      badge.textContent = 'Photo registered';
-      this.message('Registration photo saved.');
-      this.dialog.querySelector('[data-freshness]').textContent = reuse
-        ? 'Recent check · cached up to 60s'
-        : 'Checked just now';
-    } catch (error) {
-      if (this.valid(generation)) {
-        this.invalidate(uid);
-        if (error.status === 429)
-          this.cooldowns.view =
-            this.now() + Math.max(1, Math.min(3600, Number(error.retryAfterSeconds) || 60)) * 1000;
-        this.message(error.message);
-        this.dialog.querySelector('[data-retry]').hidden = false;
+    return withButtonProgress(
+      () => this.dialog?.querySelector('[data-refresh]'),
+      async () => {
+        if (!this.valid(generation) || this.busy) return;
+        const uid = this.student.uid;
+        if (force) this.invalidate(uid);
+        const cached = this.cache.get(uid),
+          reuse = cached && this.now() - cached.at >= 0 && this.now() - cached.at < 60000;
+        if (!reuse && this.remaining()) {
+          this.retry(generation);
+          return;
+        }
+        this.window.clearTimeout(this.retryTimer);
+        this.dialog.querySelector('[data-retry]').hidden = true;
+        this.busy = true;
+        this.dialog.querySelector('[data-refresh]').disabled = true;
+        const image = this.dialog.querySelector('img');
+        image.removeAttribute('src');
+        image.hidden = true;
+        this.message('Loading registered photo…');
+        try {
+          const state = reuse ? cached.state : await this.api.call('read', { studentUid: uid });
+          if (!this.valid(generation)) return;
+          if (!state.registered) throw Error('This student has no saved registration photo.');
+          const photo = reuse
+            ? cached.photo
+            : await this.api.call('reference', { studentUid: uid });
+          if (!this.valid(generation)) return;
+          if (state.fileId && state.fileId !== photo.fileId)
+            throw Error('Registered photo changed. Refresh to load the latest photo.');
+          if (!reuse) this.remember(uid, state, photo);
+          image.src = photo.image;
+          image.hidden = false;
+          const badge = this.dialog.querySelector('[data-badge]');
+          badge.hidden = false;
+          badge.dataset.state = 'ready';
+          badge.textContent = 'Photo registered';
+          this.message('Registration photo saved.');
+          this.dialog.querySelector('[data-freshness]').textContent = reuse
+            ? 'Recent check · cached up to 60s'
+            : 'Checked just now';
+        } catch (error) {
+          if (this.valid(generation)) {
+            this.invalidate(uid);
+            if (error.status === 429)
+              this.cooldowns.view =
+                this.now() +
+                Math.max(1, Math.min(3600, Number(error.retryAfterSeconds) || 60)) * 1000;
+            this.message(error.message);
+            this.dialog.querySelector('[data-retry]').hidden = false;
+          }
+        } finally {
+          if (this.valid(generation)) {
+            this.busy = false;
+            this.dialog.querySelector('[data-refresh]').disabled = false;
+            if (!this.dialog.querySelector('[data-retry]').hidden) this.retry(generation);
+          }
+        }
       }
-    } finally {
-      if (this.valid(generation)) {
-        this.busy = false;
-        this.dialog.querySelector('[data-refresh]').disabled = false;
-        if (!this.dialog.querySelector('[data-retry]').hidden) this.retry(generation);
-      }
-    }
+    );
   }
   close() {
     this.window.clearTimeout(this.retryTimer);

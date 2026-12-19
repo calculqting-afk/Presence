@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { attendanceMilliseconds } from '../../core/attendance/AttendanceTimePolicy.js';
 import { ControllerScope } from '../../core/shared/ControllerScope.js';
 import { requirePermission, hasPermission } from '../../core/security/permissions.js';
@@ -190,34 +191,39 @@ export class AttendanceRevocationController {
     });
   }
   async submit() {
-    if (this.busy) return;
-    this.busy = true;
-    this.field('confirmAttendanceRevocation').disabled = true;
-    this.field('revocationStatus').textContent = 'Revoking attendance…';
-    try {
-      const id = this.record.id;
-      await this.revoke(
-        this.record,
-        this.field('revocationReason').value,
-        this.field('revocationConfirmation').value
-      );
-      this.busy = false;
-      this.close();
-      try {
-        this.onRevoked(id);
-      } catch {
-        /* The acknowledged revocation remains valid; server listeners reconcile the view. */
+    return withButtonProgress(
+      () => this.field('confirmAttendanceRevocation'),
+      async () => {
+        if (this.busy) return;
+        this.busy = true;
+        this.field('confirmAttendanceRevocation').disabled = true;
+        this.field('revocationStatus').textContent = 'Revoking attendance…';
+        try {
+          const id = this.record.id;
+          await this.revoke(
+            this.record,
+            this.field('revocationReason').value,
+            this.field('revocationConfirmation').value
+          );
+          this.busy = false;
+          this.close();
+          try {
+            this.onRevoked(id);
+          } catch {
+            /* The acknowledged revocation remains valid; server listeners reconcile the view. */
+          }
+          this.notify(
+            'Attendance revoked',
+            'The active record was removed. Its original values and revocation reason are archived. Existing fines were unchanged.'
+          );
+        } catch (error) {
+          this.field('revocationStatus').textContent = error.message;
+        } finally {
+          this.busy = false;
+          this.field('confirmAttendanceRevocation').disabled = false;
+        }
       }
-      this.notify(
-        'Attendance revoked',
-        'The active record was removed. Its original values and revocation reason are archived. Existing fines were unchanged.'
-      );
-    } catch (error) {
-      this.field('revocationStatus').textContent = error.message;
-    } finally {
-      this.busy = false;
-      this.field('confirmAttendanceRevocation').disabled = false;
-    }
+    );
   }
   close() {
     if (this.busy) return;

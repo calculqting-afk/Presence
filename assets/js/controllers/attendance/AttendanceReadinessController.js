@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { deviceLocation, attendanceLocationIssue } from '../location/DeviceLocationService.js';
 
 // Preparation only: never writes attendance or replaces final server/geofence checks.
@@ -120,42 +121,47 @@ export class AttendanceReadinessController {
     }
   }
   async check(dialog) {
-    if (this.checking === dialog) return;
-    this.checking = dialog;
-    this.connected = this.faceReady = false;
-    this.render();
-    this.state('internet', 'Checking connection…');
-    this.state('face', 'Checking registration…');
-    try {
-      if (this.window.navigator?.onLine === false) throw new Error('offline');
-      const registered = await this.readFace();
-      if (this.dialog !== dialog) return;
-      this.connected = true;
-      this.faceReady = registered === true;
-      this.state('internet', 'Connected to the server', 'ready');
-      this.state(
-        'face',
-        this.faceReady ? 'Registered' : 'Registration needed before check-in',
-        this.faceReady ? 'ready' : 'error'
-      );
-      dialog.querySelector('[data-action="face"]').hidden = this.faceReady;
-    } catch {
-      if (this.dialog !== dialog) return;
-      this.state(
-        'internet',
-        this.window.navigator?.onLine === false
-          ? 'Offline — reconnect and try again.'
-          : 'Cannot reach the server — check again.',
-        'error'
-      );
-      this.state('face', 'Not verified — check again.', 'warning');
-    } finally {
-      if (this.checking === dialog) this.checking = null;
-      if (this.dialog === dialog) {
-        await this.checkPermission(dialog);
+    return withButtonProgress(
+      () => dialog?.querySelector('[data-action=retry]'),
+      async () => {
+        if (this.checking === dialog) return;
+        this.checking = dialog;
+        this.connected = this.faceReady = false;
         this.render();
+        this.state('internet', 'Checking connection…');
+        this.state('face', 'Checking registration…');
+        try {
+          if (this.window.navigator?.onLine === false) throw new Error('offline');
+          const registered = await this.readFace();
+          if (this.dialog !== dialog) return;
+          this.connected = true;
+          this.faceReady = registered === true;
+          this.state('internet', 'Connected to the server', 'ready');
+          this.state(
+            'face',
+            this.faceReady ? 'Registered' : 'Registration needed before check-in',
+            this.faceReady ? 'ready' : 'error'
+          );
+          dialog.querySelector('[data-action="face"]').hidden = this.faceReady;
+        } catch {
+          if (this.dialog !== dialog) return;
+          this.state(
+            'internet',
+            this.window.navigator?.onLine === false
+              ? 'Offline — reconnect and try again.'
+              : 'Cannot reach the server — check again.',
+            'error'
+          );
+          this.state('face', 'Not verified — check again.', 'warning');
+        } finally {
+          if (this.checking === dialog) this.checking = null;
+          if (this.dialog === dialog) {
+            await this.checkPermission(dialog);
+            this.render();
+          }
+        }
       }
-    }
+    );
   }
   async checkPermission(dialog) {
     dialog.querySelector('[data-action="location"]').hidden = !this.event.requiresGeofence;
@@ -188,36 +194,44 @@ export class AttendanceReadinessController {
     }
   }
   async checkLocation(dialog) {
-    if (this.locating === dialog || !this.event.requiresGeofence) return;
-    this.locating = dialog;
-    this.locationAt = 0;
-    this.render();
-    const button = dialog.querySelector('[data-action="location"]');
-    button.disabled = true;
-    button.textContent = 'Checking location…';
-    this.state('gps', 'Getting a fresh location…');
-    try {
-      const position = await this.location.read();
-      if (this.dialog !== dialog) return;
-      const { latitude, longitude, accuracy } = position.coords || {};
-      const issue = attendanceLocationIssue({ latitude, longitude, accuracy }, position.timestamp);
-      if (issue) throw new Error(issue);
-      this.locationAt = position.timestamp;
-      this.state('permission', 'Allowed', 'ready');
-      this.state('gps', `Location received · accuracy ±${Math.round(accuracy)} m`, 'ready');
-    } catch (error) {
-      if (this.dialog !== dialog) return;
-      this.state('gps', error.message || 'Turn on device location and retry.', 'error');
-      if (error.locationErrorCode === 1 || error.code === 1)
-        this.state('permission', 'Blocked — allow location in app or site settings.', 'error');
-    } finally {
-      if (this.locating === dialog) this.locating = null;
-      if (this.dialog === dialog) {
-        button.disabled = false;
-        button.textContent = 'Check location';
+    return withButtonProgress(
+      () => dialog?.querySelector('[data-action=location]'),
+      async () => {
+        if (this.locating === dialog || !this.event.requiresGeofence) return;
+        this.locating = dialog;
+        this.locationAt = 0;
         this.render();
+        const button = dialog.querySelector('[data-action="location"]');
+        button.disabled = true;
+        button.textContent = 'Checking location…';
+        this.state('gps', 'Getting a fresh location…');
+        try {
+          const position = await this.location.read();
+          if (this.dialog !== dialog) return;
+          const { latitude, longitude, accuracy } = position.coords || {};
+          const issue = attendanceLocationIssue(
+            { latitude, longitude, accuracy },
+            position.timestamp
+          );
+          if (issue) throw new Error(issue);
+          this.locationAt = position.timestamp;
+          this.state('permission', 'Allowed', 'ready');
+          this.state('gps', `Location received · accuracy ±${Math.round(accuracy)} m`, 'ready');
+        } catch (error) {
+          if (this.dialog !== dialog) return;
+          this.state('gps', error.message || 'Turn on device location and retry.', 'error');
+          if (error.locationErrorCode === 1 || error.code === 1)
+            this.state('permission', 'Blocked — allow location in app or site settings.', 'error');
+        } finally {
+          if (this.locating === dialog) this.locating = null;
+          if (this.dialog === dialog) {
+            button.disabled = false;
+            button.textContent = 'Check location';
+            this.render();
+          }
+        }
       }
-    }
+    );
   }
   close(accepted = false) {
     if (!this.dialog) return;

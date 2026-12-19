@@ -51,6 +51,11 @@ async function fixture() {
     { context }
   );
   await controller.link((specifier) => {
+    if (specifier.endsWith('/ButtonProgress.js'))
+      return new vm.SourceTextModule(
+        fs.readFileSync(path.join(root, 'assets/js/controllers/ui/ButtonProgress.js'), 'utf8'),
+        { context }
+      );
     if (specifier.endsWith('/AdminNavigationBadges.js'))
       return new vm.SourceTextModule(
         fs.readFileSync(

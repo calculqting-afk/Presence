@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 // Recovery retries sign-in only. Passwords remain in the caller's memory and
 // are never persisted; dispose releases the retry callback on logout/unload.
 export class PasswordRecoveryController {
@@ -51,19 +52,24 @@ export class PasswordRecoveryController {
       );
   }
   async retry() {
-    if (!this.active || this.busy || this.now() < (this.retryAt || 0)) return;
-    this.busy = true;
-    this.button.disabled = true;
-    this.button.textContent = 'Signing in…';
-    this.document.querySelector('#requiredPasswordSignOut').disabled = true;
-    try {
-      await this.restore();
-    } catch (error) {
-      if (this.active) this.failed(error);
-    } finally {
-      this.busy = false;
-      this.document.querySelector('#requiredPasswordSignOut').disabled = false;
-    }
+    return withButtonProgress(
+      () => this.button,
+      async () => {
+        if (!this.active || this.busy || this.now() < (this.retryAt || 0)) return;
+        this.busy = true;
+        this.button.disabled = true;
+        this.button.textContent = 'Signing in…';
+        this.document.querySelector('#requiredPasswordSignOut').disabled = true;
+        try {
+          await this.restore();
+        } catch (error) {
+          if (this.active) this.failed(error);
+        } finally {
+          this.busy = false;
+          this.document.querySelector('#requiredPasswordSignOut').disabled = false;
+        }
+      }
+    );
   }
   dispose() {
     this.active = false;

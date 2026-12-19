@@ -1,3 +1,4 @@
+import { beginButtonProgress } from '../ui/ButtonProgress.js';
 import { PasswordResetApi } from '../accounts/PasswordResetApi.js';
 import { duringTime } from '../../core/attendance/DuringAttendancePolicy.js';
 
@@ -80,6 +81,7 @@ export class DuringAttendanceController {
           : {}),
       };
       this.busy = true;
+      const endProgress = beginButtonProgress(dialog.querySelector('[type=submit]'));
       for (const button of dialog.querySelectorAll('button')) button.disabled = true;
       dialog.querySelector('[data-status]').textContent = 'Saving checkpoint…';
       try {
@@ -98,6 +100,7 @@ export class DuringAttendanceController {
       } catch (error) {
         dialog.querySelector('[data-status]').textContent = error.message;
       } finally {
+        endProgress();
         this.busy = false;
         for (const button of dialog.querySelectorAll('button')) button.disabled = false;
       }

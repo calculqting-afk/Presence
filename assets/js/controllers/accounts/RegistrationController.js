@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -217,174 +218,186 @@ export class RegistrationController {
   }
 
   async submitRegistration(event) {
-    event.preventDefault();
-    if (this.registrationBusy) return;
-    if (this.wizard?.active && this.wizard.step < 2) {
-      this.wizard.next();
-      return;
-    }
-    if (this.wizard?.active && !this.wizard.validateAll()) return;
-    const form = this.registrationForm;
-    const values = Object.fromEntries(new FormData(form));
-    this.registrationError.textContent = this.registrationValidationMessage(values);
-    if (this.registrationError.textContent) return;
-    const submit = form.querySelector('[type="submit"]');
-    submit.dataset.defaultLabel ||= submit.textContent;
-    this.registrationBusy = true;
-    this.wizard?.setBusy(true);
-    this.registrationDialog?.querySelectorAll('[data-close-registration]').forEach((button) => {
-      button.disabled = true;
-    });
-    this.setBusy(form, true, 'Sending…');
-    try {
-      this.ensureProvisioning();
-      const accountIdKey = this.accountIdKey(values.accountId);
-      let credential;
-      try {
-        credential = await createUserWithEmailAndPassword(
-          this.provisioningAuth,
-          this.studentIdToEmail(values.accountId),
-          values.password
-        );
-      } catch (error) {
-        if (error.code !== 'auth/email-already-in-use') throw error;
-        credential = await signInWithEmailAndPassword(
-          this.provisioningAuth,
-          this.studentIdToEmail(values.accountId),
-          values.password
-        );
+    return withButtonProgress(
+      () => event.target?.querySelector?.('[type="submit"]'),
+      async () => {
+        event.preventDefault();
+        if (this.registrationBusy) return;
+        if (this.wizard?.active && this.wizard.step < 2) {
+          this.wizard.next();
+          return;
+        }
+        if (this.wizard?.active && !this.wizard.validateAll()) return;
+        const form = this.registrationForm;
+        const values = Object.fromEntries(new FormData(form));
+        this.registrationError.textContent = this.registrationValidationMessage(values);
+        if (this.registrationError.textContent) return;
+        const submit = form.querySelector('[type="submit"]');
+        submit.dataset.defaultLabel ||= submit.textContent;
+        this.registrationBusy = true;
+        this.wizard?.setBusy(true);
+        this.registrationDialog?.querySelectorAll('[data-close-registration]').forEach((button) => {
+          button.disabled = true;
+        });
+        this.setBusy(form, true, 'Sending…');
         try {
-          const previous = await getDoc(
-            doc(this.provisioningDb, 'registrationRequests', accountIdKey)
-          );
-          if (
-            !previous.exists() ||
-            previous.data().uid !== credential.user.uid ||
-            previous.data().status !== 'declined'
-          ) {
-            throw new Error(
-              'This Student ID already has an account or a pending registration request.'
+          this.ensureProvisioning();
+          const accountIdKey = this.accountIdKey(values.accountId);
+          let credential;
+          try {
+            credential = await createUserWithEmailAndPassword(
+              this.provisioningAuth,
+              this.studentIdToEmail(values.accountId),
+              values.password
             );
+          } catch (error) {
+            if (error.code !== 'auth/email-already-in-use') throw error;
+            credential = await signInWithEmailAndPassword(
+              this.provisioningAuth,
+              this.studentIdToEmail(values.accountId),
+              values.password
+            );
+            try {
+              const previous = await getDoc(
+                doc(this.provisioningDb, 'registrationRequests', accountIdKey)
+              );
+              if (
+                !previous.exists() ||
+                previous.data().uid !== credential.user.uid ||
+                previous.data().status !== 'declined'
+              ) {
+                throw new Error(
+                  'This Student ID already has an account or a pending registration request.'
+                );
+              }
+              const batch = writeBatch(this.provisioningDb);
+              await this.addAgreement(batch, credential.user.uid);
+              batch.update(doc(this.provisioningDb, 'registrationRequests', accountIdKey), {
+                ...hometownFields(values),
+                birthday: values.birthday,
+                firstName: values.firstName.trim(),
+                lastName: values.lastName.trim(),
+                gender: GenderPolicy.normalize(values.gender),
+                course: CoursePolicy.normalize(values.course),
+                section: values.section,
+                status: 'pending',
+                updatedAt: serverTimestamp(),
+              });
+              await batch.commit();
+              form.reset();
+              this.wizard?.complete();
+              this.close(this.registrationDialog, true);
+              this.onSuccess(
+                'Registration resubmitted',
+                'Your request is pending administrator approval again.'
+              );
+              return;
+            } finally {
+              await signOut(this.provisioningAuth);
+            }
           }
-          const batch = writeBatch(this.provisioningDb);
-          await this.addAgreement(batch, credential.user.uid);
-          batch.update(doc(this.provisioningDb, 'registrationRequests', accountIdKey), {
-            ...hometownFields(values),
-            birthday: values.birthday,
-            firstName: values.firstName.trim(),
-            lastName: values.lastName.trim(),
-            gender: GenderPolicy.normalize(values.gender),
-            course: CoursePolicy.normalize(values.course),
-            section: values.section,
-            status: 'pending',
-            updatedAt: serverTimestamp(),
-          });
-          await batch.commit();
+          try {
+            const batch = writeBatch(this.provisioningDb);
+            await this.addAgreement(batch, credential.user.uid);
+            batch.set(doc(this.provisioningDb, 'registrationRequests', accountIdKey), {
+              uid: credential.user.uid,
+              accountId: values.accountId.trim(),
+              accountIdKey,
+              ...hometownFields(values),
+              birthday: values.birthday,
+              firstName: values.firstName.trim(),
+              lastName: values.lastName.trim(),
+              gender: GenderPolicy.normalize(values.gender),
+              course: CoursePolicy.normalize(values.course),
+              section: values.section,
+              status: 'pending',
+              requestedAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            await batch.commit();
+          } finally {
+            await signOut(this.provisioningAuth);
+          }
           form.reset();
           this.wizard?.complete();
           this.close(this.registrationDialog, true);
           this.onSuccess(
-            'Registration resubmitted',
-            'Your request is pending administrator approval again.'
+            'Registration submitted',
+            'Your account is waiting for administrator approval. Use the same Student ID and password after approval.'
           );
-          return;
+        } catch (error) {
+          this.registrationError.textContent = this.message(error);
         } finally {
-          await signOut(this.provisioningAuth);
+          this.registrationBusy = false;
+          this.wizard?.setBusy(false);
+          this.registrationDialog
+            ?.querySelectorAll('[data-close-registration]')
+            .forEach((button) => {
+              button.disabled = false;
+            });
+          this.setBusy(form, false);
         }
       }
-      try {
-        const batch = writeBatch(this.provisioningDb);
-        await this.addAgreement(batch, credential.user.uid);
-        batch.set(doc(this.provisioningDb, 'registrationRequests', accountIdKey), {
-          uid: credential.user.uid,
-          accountId: values.accountId.trim(),
-          accountIdKey,
-          ...hometownFields(values),
-          birthday: values.birthday,
-          firstName: values.firstName.trim(),
-          lastName: values.lastName.trim(),
-          gender: GenderPolicy.normalize(values.gender),
-          course: CoursePolicy.normalize(values.course),
-          section: values.section,
-          status: 'pending',
-          requestedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        await batch.commit();
-      } finally {
-        await signOut(this.provisioningAuth);
-      }
-      form.reset();
-      this.wizard?.complete();
-      this.close(this.registrationDialog, true);
-      this.onSuccess(
-        'Registration submitted',
-        'Your account is waiting for administrator approval. Use the same Student ID and password after approval.'
-      );
-    } catch (error) {
-      this.registrationError.textContent = this.message(error);
-    } finally {
-      this.registrationBusy = false;
-      this.wizard?.setBusy(false);
-      this.registrationDialog?.querySelectorAll('[data-close-registration]').forEach((button) => {
-        button.disabled = false;
-      });
-      this.setBusy(form, false);
-    }
+    );
   }
 
   async submitStatus(event) {
-    event.preventDefault();
-    const form = this.statusForm;
-    this.statusError.textContent = '';
-    this.statusResult.hidden = true;
-    const submit = form.querySelector('[type="submit"]');
-    submit.dataset.defaultLabel ||= submit.textContent;
-    this.setBusy(form, true, 'Checking…');
-    try {
-      this.ensureProvisioning();
-      const values = Object.fromEntries(new FormData(form));
-      const credential = await signInWithEmailAndPassword(
-        this.provisioningAuth,
-        this.studentIdToEmail(values.accountId),
-        values.password
-      );
-      const accountIdKey = this.accountIdKey(values.accountId);
-      let status;
-      try {
-        const student = await getDoc(doc(this.provisioningDb, 'students', credential.user.uid));
-        if (student.exists() && student.data().birthday === values.birthday) {
-          status = 'existing-account';
-        } else {
-          const request = await getDoc(
-            doc(this.provisioningDb, 'registrationRequests', accountIdKey)
+    return withButtonProgress(
+      () => event.target?.querySelector?.('[type="submit"]'),
+      async () => {
+        event.preventDefault();
+        const form = this.statusForm;
+        this.statusError.textContent = '';
+        this.statusResult.hidden = true;
+        const submit = form.querySelector('[type="submit"]');
+        submit.dataset.defaultLabel ||= submit.textContent;
+        this.setBusy(form, true, 'Checking…');
+        try {
+          this.ensureProvisioning();
+          const values = Object.fromEntries(new FormData(form));
+          const credential = await signInWithEmailAndPassword(
+            this.provisioningAuth,
+            this.studentIdToEmail(values.accountId),
+            values.password
           );
-          status =
-            request.exists() &&
-            request.data().uid === credential.user.uid &&
-            request.data().birthday === values.birthday
-              ? request.data().status
-              : 'not-found';
+          const accountIdKey = this.accountIdKey(values.accountId);
+          let status;
+          try {
+            const student = await getDoc(doc(this.provisioningDb, 'students', credential.user.uid));
+            if (student.exists() && student.data().birthday === values.birthday) {
+              status = 'existing-account';
+            } else {
+              const request = await getDoc(
+                doc(this.provisioningDb, 'registrationRequests', accountIdKey)
+              );
+              status =
+                request.exists() &&
+                request.data().uid === credential.user.uid &&
+                request.data().birthday === values.birthday
+                  ? request.data().status
+                  : 'not-found';
+            }
+          } finally {
+            await signOut(this.provisioningAuth);
+          }
+          const text =
+            {
+              pending: 'Pending approval — an administrator still needs to review your request.',
+              approved: 'Approved — you can now sign in using your Student ID and password.',
+              'existing-account':
+                'This account is already active. Close this window and sign in using your Student ID and password.',
+              declined: 'Not approved — please contact your school administrator.',
+              'not-found': 'No matching registration request was found.',
+            }[status] || 'No matching registration request was found.';
+          this.statusResult.textContent = text;
+          this.statusResult.hidden = false;
+        } catch (error) {
+          this.statusError.textContent = this.statusErrorMessage(error);
+        } finally {
+          this.setBusy(form, false);
         }
-      } finally {
-        await signOut(this.provisioningAuth);
       }
-      const text =
-        {
-          pending: 'Pending approval — an administrator still needs to review your request.',
-          approved: 'Approved — you can now sign in using your Student ID and password.',
-          'existing-account':
-            'This account is already active. Close this window and sign in using your Student ID and password.',
-          declined: 'Not approved — please contact your school administrator.',
-          'not-found': 'No matching registration request was found.',
-        }[status] || 'No matching registration request was found.';
-      this.statusResult.textContent = text;
-      this.statusResult.hidden = false;
-    } catch (error) {
-      this.statusError.textContent = this.statusErrorMessage(error);
-    } finally {
-      this.setBusy(form, false);
-    }
+    );
   }
 
   async completeApprovedRegistration({ user, accountId }) {

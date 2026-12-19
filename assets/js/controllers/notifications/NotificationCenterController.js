@@ -1,3 +1,4 @@
+import { beginButtonProgress } from '../ui/ButtonProgress.js';
 import { ControllerScope } from '../../core/shared/ControllerScope.js';
 import { orderBy, limit } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
 import {
@@ -139,6 +140,7 @@ export class NotificationCenterController {
           item.read = true;
           item.readAt = new Date();
         });
+        const endProgress = beginButtonProgress(button);
         button.disabled = true;
         dashboard.render();
         try {
@@ -172,6 +174,7 @@ export class NotificationCenterController {
           );
         } finally {
           button.disabled = false;
+          endProgress();
         }
       }
     );
@@ -184,6 +187,7 @@ export class NotificationCenterController {
         const button = dashboard.document.querySelector('#clearReadNotifications');
         const previous = dashboard.notificationRecords;
         dashboard.notificationRecords = dashboard.notificationRecords.filter((item) => !item.read);
+        const endProgress = beginButtonProgress(button);
         button.disabled = true;
         dashboard.render();
         try {
@@ -205,6 +209,7 @@ export class NotificationCenterController {
           );
         } finally {
           button.disabled = false;
+          endProgress();
         }
       }
     );

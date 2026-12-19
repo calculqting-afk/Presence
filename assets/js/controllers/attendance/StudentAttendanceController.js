@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { attendanceMilliseconds } from '../../core/attendance/AttendanceTimePolicy.js';
 import {
   getDocFromCache,
@@ -395,106 +396,115 @@ export class StudentAttendanceController {
     }
   }
   async handleEventClick(clickEvent) {
-    const initialState = this.getState();
-    const { events, attendance } = initialState;
-    const duringButton = clickEvent.target.closest('[data-during-attendance]');
-    if (duringButton) {
-      const event = events.find((item) => item.id === duringButton.dataset.duringAttendance);
-      const record = attendance.find(
-        (item) => item.eventId === event?.id && item.studentUid === currentUser.uid
-      );
-      if (DuringAttendancePolicy.state(event, record) !== 'open') return;
-      const generation = this.duringGeneration,
-        checkpointId = event.duringAttendance.id;
-      const ownerUid = initialState.userUid,
-        ownerSessionId = initialState.sessionId;
-      const active = () => {
-        const state = this.getState();
-        return (
-          !this.disposed &&
-          !document.hidden &&
-          this.duringGeneration === generation &&
-          state.view === 'events' &&
-          state.userUid === currentUser.uid &&
-          state.userUid === ownerUid &&
-          state.sessionId === ownerSessionId
-        );
-      };
-      const canSubmit = () => {
-        const state = this.getState(),
-          latest = state.events.find((item) => item.id === event.id);
-        const saved = state.attendance.find(
-          (item) => item.eventId === event.id && item.studentUid === currentUser.uid
-        );
-        return (
-          active() &&
-          latest?.duringAttendance?.id === checkpointId &&
-          DuringAttendancePolicy.state(latest, saved) === 'open'
-        );
-      };
-      if (!canSubmit()) return;
-      duringButton.disabled = true;
-      try {
-        await this.requireFaceRegistration();
-        if (!canSubmit()) return;
-        const location = event.requiresGeofence
-          ? await this.verifiedGeofenceLocation(event)
-          : undefined;
-        if (!canSubmit()) return;
-        this.securityApi ||= new PasswordResetApi();
-        const result = await this.securityApi.call('/v1/student/during-attendance', currentUser, {
-          eventId: event.id,
-          checkpointId,
-          ...(location ? { location, sampledAt: this.locationSamples.get(location) } : {}),
-        });
-        if (!active()) return; // A sent request still reconciles through the attendance listener.
-        showDashboardToast(
-          'During attendance confirmed',
-          result.existing
-            ? 'Your confirmation was already saved.'
-            : 'Your presence checkpoint was saved. Check-in and checkout are unchanged.'
-        );
-        try {
-          const snapshot = await getDocFromServer(
-            doc(db, 'attendance', `${currentUser.uid}_${event.id}`)
+    return withButtonProgress(
+      () => clickEvent.target?.closest?.('[data-during-attendance]'),
+      async () => {
+        const initialState = this.getState();
+        const { events, attendance } = initialState;
+        const duringButton = clickEvent.target.closest('[data-during-attendance]');
+        if (duringButton) {
+          const event = events.find((item) => item.id === duringButton.dataset.duringAttendance);
+          const record = attendance.find(
+            (item) => item.eventId === event?.id && item.studentUid === currentUser.uid
           );
-          if (snapshot.exists()) this.bridge.publish(snapshot.id, snapshot.data());
-        } catch {
-          /* The acknowledged write reconciles through the attendance listener. */
+          if (DuringAttendancePolicy.state(event, record) !== 'open') return;
+          const generation = this.duringGeneration,
+            checkpointId = event.duringAttendance.id;
+          const ownerUid = initialState.userUid,
+            ownerSessionId = initialState.sessionId;
+          const active = () => {
+            const state = this.getState();
+            return (
+              !this.disposed &&
+              !document.hidden &&
+              this.duringGeneration === generation &&
+              state.view === 'events' &&
+              state.userUid === currentUser.uid &&
+              state.userUid === ownerUid &&
+              state.sessionId === ownerSessionId
+            );
+          };
+          const canSubmit = () => {
+            const state = this.getState(),
+              latest = state.events.find((item) => item.id === event.id);
+            const saved = state.attendance.find(
+              (item) => item.eventId === event.id && item.studentUid === currentUser.uid
+            );
+            return (
+              active() &&
+              latest?.duringAttendance?.id === checkpointId &&
+              DuringAttendancePolicy.state(latest, saved) === 'open'
+            );
+          };
+          if (!canSubmit()) return;
+          duringButton.disabled = true;
+          try {
+            await this.requireFaceRegistration();
+            if (!canSubmit()) return;
+            const location = event.requiresGeofence
+              ? await this.verifiedGeofenceLocation(event)
+              : undefined;
+            if (!canSubmit()) return;
+            this.securityApi ||= new PasswordResetApi();
+            const result = await this.securityApi.call(
+              '/v1/student/during-attendance',
+              currentUser,
+              {
+                eventId: event.id,
+                checkpointId,
+                ...(location ? { location, sampledAt: this.locationSamples.get(location) } : {}),
+              }
+            );
+            if (!active()) return; // A sent request still reconciles through the attendance listener.
+            showDashboardToast(
+              'During attendance confirmed',
+              result.existing
+                ? 'Your confirmation was already saved.'
+                : 'Your presence checkpoint was saved. Check-in and checkout are unchanged.'
+            );
+            try {
+              const snapshot = await getDocFromServer(
+                doc(db, 'attendance', `${currentUser.uid}_${event.id}`)
+              );
+              if (snapshot.exists()) this.bridge.publish(snapshot.id, snapshot.data());
+            } catch {
+              /* The acknowledged write reconciles through the attendance listener. */
+            }
+          } catch (error) {
+            if (active())
+              showDashboardToast(
+                'During attendance unavailable',
+                error.message || 'Please retry or ask an administrator to scan your QR.'
+              );
+          } finally {
+            duringButton.disabled = false;
+          }
+          return;
         }
-      } catch (error) {
-        if (active())
-          showDashboardToast(
-            'During attendance unavailable',
-            error.message || 'Please retry or ask an administrator to scan your QR.'
+        const checkOutButton = clickEvent.target.closest('[data-check-out-event]');
+        if (checkOutButton) {
+          const event = events.find((item) => item.id === checkOutButton.dataset.checkOutEvent);
+          const record = attendance.find(
+            (item) => item.eventId === event?.id && item.studentUid === currentUser.uid
           );
-      } finally {
-        duringButton.disabled = false;
+          await this.checkOutAttendance(record, event, checkOutButton);
+          return;
+        }
+        const button = clickEvent.target.closest('[data-attend-event]');
+        if (!button) return;
+        const selectedEvent = events.find((event) => event.id === button.dataset.attendEvent);
+        if (!selectedEvent) return;
+        if (this.readiness && !(await this.readiness.require(selectedEvent))) return;
+        const loadingKey = `in:${selectedEvent.id}`;
+        if (!this.loading.start(loadingKey, button, 'Checking in…')) return;
+        this.syncLoadingButtons();
+        try {
+          await this.performCheckIn(selectedEvent, button, loadingKey);
+        } finally {
+          this.loading.reset(loadingKey);
+        }
       }
-      return;
-    }
-    const checkOutButton = clickEvent.target.closest('[data-check-out-event]');
-    if (checkOutButton) {
-      const event = events.find((item) => item.id === checkOutButton.dataset.checkOutEvent);
-      const record = attendance.find(
-        (item) => item.eventId === event?.id && item.studentUid === currentUser.uid
-      );
-      await this.checkOutAttendance(record, event, checkOutButton);
-      return;
-    }
-    const button = clickEvent.target.closest('[data-attend-event]');
-    if (!button) return;
-    const selectedEvent = events.find((event) => event.id === button.dataset.attendEvent);
-    if (!selectedEvent) return;
-    if (this.readiness && !(await this.readiness.require(selectedEvent))) return;
-    const loadingKey = `in:${selectedEvent.id}`;
-    if (!this.loading.start(loadingKey, button, 'Checking in…')) return;
-    this.syncLoadingButtons();
-    try {
-      await this.performCheckIn(selectedEvent, button, loadingKey);
-    } finally {
-      this.loading.reset(loadingKey);
-    }
+    );
   }
 
   async performCheckIn(selectedEvent, button, loadingKey) {

@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { FeatureReadClient } from '../data/FeatureReadClient.js';
 import {
   doc,
@@ -230,70 +231,76 @@ export class ActivityHistoryController {
     await this.load();
   }
   async load() {
-    if (
-      this.busy ||
-      !this.active ||
-      this.document.hidden ||
-      !this.can('viewActivityHistory') ||
-      !this.scope.initialized
-    )
-      return;
-    this.busy = true;
-    const generation = this.generation;
-    this.field('more').disabled = true;
-    this.field('status').textContent = 'Loading recorded activity…';
-    try {
-      for (const source of this.sources.filter((item) => item.more)) {
-        const page = await this.reader.activity({
-          source: source.name,
-          from: this.dates.from,
-          to: this.dates.to,
-          cursor: source.cursor,
-        });
-        if (generation !== this.generation || !this.scope.initialized) return;
-        source.cursor = page.cursor;
-        source.more = page.more;
-        for (const item of page.rows) this.rows.push(normalizeActivity(item, item.id, source.name));
-      }
-      for (const uid of [...new Set(this.rows.map((row) => row.actorUid).filter(Boolean))]) {
-        if (this.names.has(uid)) continue;
-        let label = this.getActorName?.(uid);
+    return withButtonProgress(
+      () => this.field('more'),
+      async () => {
+        if (
+          this.busy ||
+          !this.active ||
+          this.document.hidden ||
+          !this.can('viewActivityHistory') ||
+          !this.scope.initialized
+        )
+          return;
+        this.busy = true;
+        const generation = this.generation;
+        this.field('more').disabled = true;
+        this.field('status').textContent = 'Loading recorded activity…';
         try {
-          if (!label) {
-            const admin = await getDocFromServer(doc(this.db, 'adminProfiles', uid));
+          for (const source of this.sources.filter((item) => item.more)) {
+            const page = await this.reader.activity({
+              source: source.name,
+              from: this.dates.from,
+              to: this.dates.to,
+              cursor: source.cursor,
+            });
             if (generation !== this.generation || !this.scope.initialized) return;
-            if (admin.exists()) label = admin.data().displayName;
-            if (!label) {
-              const student = await getDocFromServer(doc(this.db, 'students', uid));
-              if (student.exists())
-                label = [
-                  student.data().firstName,
-                  student.data().middleName,
-                  student.data().lastName,
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-            }
+            source.cursor = page.cursor;
+            source.more = page.more;
+            for (const item of page.rows)
+              this.rows.push(normalizeActivity(item, item.id, source.name));
           }
-        } catch {
-          /* Keep activity visible when a former reviewer's profile is unavailable. */
+          for (const uid of [...new Set(this.rows.map((row) => row.actorUid).filter(Boolean))]) {
+            if (this.names.has(uid)) continue;
+            let label = this.getActorName?.(uid);
+            try {
+              if (!label) {
+                const admin = await getDocFromServer(doc(this.db, 'adminProfiles', uid));
+                if (generation !== this.generation || !this.scope.initialized) return;
+                if (admin.exists()) label = admin.data().displayName;
+                if (!label) {
+                  const student = await getDocFromServer(doc(this.db, 'students', uid));
+                  if (student.exists())
+                    label = [
+                      student.data().firstName,
+                      student.data().middleName,
+                      student.data().lastName,
+                    ]
+                      .filter(Boolean)
+                      .join(' ');
+                }
+              }
+            } catch {
+              /* Keep activity visible when a former reviewer's profile is unavailable. */
+            }
+            if (generation !== this.generation || !this.scope.initialized) return;
+            this.names.set(uid, label || 'Administrator');
+          }
+          this.rows.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+          this.render();
+        } catch (error) {
+          if (generation === this.generation)
+            this.field('status').textContent =
+              'Activity could not be fully loaded. Check your connection and refresh; existing entries are retained.';
+        } finally {
+          if (generation === this.generation) {
+            this.busy = false;
+            this.field('more').disabled = false;
+            this.field('more').hidden = !this.sources.some((item) => item.more);
+          }
         }
-        if (generation !== this.generation || !this.scope.initialized) return;
-        this.names.set(uid, label || 'Administrator');
       }
-      this.rows.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
-      this.render();
-    } catch (error) {
-      if (generation === this.generation)
-        this.field('status').textContent =
-          'Activity could not be fully loaded. Check your connection and refresh; existing entries are retained.';
-    } finally {
-      if (generation === this.generation) {
-        this.busy = false;
-        this.field('more').disabled = false;
-        this.field('more').hidden = !this.sources.some((item) => item.more);
-      }
-    }
+    );
   }
   render() {
     if (!this.scope.initialized) return;

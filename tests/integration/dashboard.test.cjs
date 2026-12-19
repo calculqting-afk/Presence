@@ -696,7 +696,7 @@ test('login and both dashboard pages load shared authentication progress styles'
   ]) {
     assert.match(
       fs.readFileSync(path.join(root, filename), 'utf8'),
-      /button-loading.css\?v=20261010-auth-progress/
+      /button-loading.css\?v=20261219-spinners/
     );
   }
   const css = fs.readFileSync(path.join(root, 'assets/css/button-loading.css'), 'utf8');

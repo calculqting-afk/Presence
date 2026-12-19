@@ -1,3 +1,4 @@
+import { beginButtonProgress } from '../assets/js/controllers/ui/ButtonProgress.js';
 // Native login controls stay independent of authentication and never request account data.
 export async function mountUpdateControls({ document, window, updates }) {
   const panel = document.querySelector('#appUpdateControls');
@@ -40,6 +41,7 @@ export async function mountUpdateControls({ document, window, updates }) {
   const check = async () => {
     if (pending || disposed || button.disabled) return;
     pending = true;
+    const endProgress = beginButtonProgress(button);
     button.disabled = true;
     const requestRevision = ++revision;
     try {
@@ -51,6 +53,7 @@ export async function mountUpdateControls({ document, window, updates }) {
         button.disabled = false;
       }
     } finally {
+      endProgress();
       pending = false;
     }
   };
