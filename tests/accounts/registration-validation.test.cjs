@@ -20,6 +20,14 @@ async function controller() {
     { context }
   );
   await entry.link((specifier) => {
+    if (specifier.endsWith('/ButtonProgress.js'))
+      return new vm.SourceTextModule(
+        fs.readFileSync(
+          path.join(__dirname, '../../assets/js/controllers/ui/ButtonProgress.js'),
+          'utf8'
+        ),
+        { context }
+      );
     if (
       /\/(CoursePolicy|GenderPolicy|StudentPersonalInfo|PolicyAgreementPolicy)\.js$/.test(specifier)
     )

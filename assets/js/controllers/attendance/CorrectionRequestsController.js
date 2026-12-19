@@ -56,6 +56,7 @@ export class CorrectionRequestsController {
     this.admin = role !== 'student';
     this.requests = [];
     this.declineDrafts = new Map();
+    this.openDeclines = new Set();
     this.service = new CorrectionRequestService({ db, user, role });
     this.loading = new ButtonLoadingController({ document: root?.ownerDocument });
   }
@@ -84,6 +85,11 @@ export class CorrectionRequestsController {
       else this.render();
     };
     this.onInput = (event) => {
+      const decline = event.target.closest?.('[data-decline-request]');
+      if (decline && this.admin) {
+        this.declineDrafts.set(decline.dataset.declineRequest, decline.elements.reason.value);
+        this.updateDeclineForm(decline);
+      }
       if (event.target.matches?.('[data-request-search]')) this.render();
       if (!this.admin && event.target.matches?.('[name="reason"]')) this.updateStudentContext();
     };
@@ -329,7 +335,7 @@ export class CorrectionRequestsController {
             item.status !== 'pending'
               ? `<div class="correction-request-decision"><strong>Decision</strong><p class="correction-request-reason">${e(item.decisionReason)}</p><small>Reviewed by ${e(item.reviewedByName || 'Administrator')} · ${e(time(item.reviewedAt))}</small></div>`
               : this.admin
-                ? `<aside class="correction-request-review"><button class="primary-button" type="button" data-review-request="${e(item.id)}">Review and correct</button><details class="correction-request-decline"><summary>Decline request</summary><form data-decline-request="${e(item.id)}" class="correction-decline-form"><label class="field">Required decline reason<textarea name="reason" minlength="5" maxlength="1000" required></textarea></label><button class="outline-button" type="submit">Confirm decline</button></form></details></aside>`
+                ? `<aside class="correction-request-review"><div class="correction-review-actions"><button class="primary-button" type="button" data-review-request="${e(item.id)}">Review and correct</button><button class="correction-decline-toggle" type="button" data-toggle-decline="${e(item.id)}" aria-expanded="${this.openDeclines.has(item.id)}">Decline</button></div><section class="correction-decline-panel" ${this.openDeclines.has(item.id) ? '' : 'hidden'}><div class="correction-decline-heading"><strong>Decline this request</strong><p>Explain the decision clearly to the student.</p></div><form data-decline-request="${e(item.id)}" class="correction-decline-form"><label class="field">Reason <span class="correction-decline-required">Required</span><textarea name="reason" minlength="5" maxlength="1000" rows="3" placeholder="Explain why this request cannot be approved…" required></textarea></label><div class="correction-decline-help"><span>5–1,000 characters</span><span data-decline-count>0 / 1,000</span></div><p class="correction-decline-note">This reason appears with the student’s request. Attendance stays unchanged.</p><div class="correction-decline-actions"><button class="outline-button" type="button" data-cancel-decline="${e(item.id)}">Cancel</button><button class="correction-decline-confirm" type="submit" disabled>Confirm decline</button></div></form></section></aside>`
                 : '<p class="correction-request-waiting">Awaiting admin review. Your saved attendance is unchanged.</p>';
           return `<article class="community-service-record correction-request-card"><div class="community-service-record-top"><strong>${e(event ? `${AttendanceViews.title(event)} — ${AttendanceViews.label(event)} · ${event.date}` : `Event ${item.eventId}`)}</strong><span class="badge ${item.status === 'approved' ? 'green' : item.status === 'pending' ? 'blue' : 'orange'}">${e(item.status)}</span></div>${this.admin ? `<div class="correction-request-person"><strong>${e(person)}</strong><span>${e(student?.accountId || item.studentUid)} · ${e(student?.section ? `Section ${student.section}` : 'Section unavailable')}${year ? ` · Year ${e(year)}` : ''}</span></div>` : ''}<div class="correction-request-body${this.admin && item.status === 'pending' ? ' has-review' : ''}"><div class="correction-request-content"><strong>${e(CORRECTION_KINDS[item.kind] || item.kind)}</strong><p class="correction-request-reason">${e(item.reason)}</p><small>Submitted: ${e(time(item.submittedAt))}</small></div>${decision}</div></article>`;
         })
@@ -337,10 +343,19 @@ export class CorrectionRequestsController {
       (this.admin
         ? '<p>No matches in the loaded requests. Load more, adjust filters, or search by Student ID.</p>'
         : '<p>No matching correction requests.</p>');
-    for (const form of this.root.querySelectorAll?.('[data-decline-request]') || [])
+    for (const form of this.root.querySelectorAll?.('[data-decline-request]') || []) {
       form.elements.reason.value = this.declineDrafts.get(form.dataset.declineRequest) || '';
+      this.updateDeclineForm(form);
+    }
     this.refreshEvents();
     this.reader?.draw();
+  }
+  updateDeclineForm(form) {
+    const reason = form.elements.reason.value;
+    const count = form.querySelector('[data-decline-count]');
+    if (count) count.textContent = `${reason.length} / 1,000`;
+    const button = form.querySelector('[type="submit"]');
+    if (button) button.disabled = this.busy || reason.trim().length < 5 || reason.length > 1000;
   }
   studentCard(item, event) {
     const e = this.escapeHtml;
@@ -458,6 +473,22 @@ export class CorrectionRequestsController {
     }
   }
   async click(event) {
+    if (this.admin && !this.busy) {
+      const toggle = event.target.closest('[data-toggle-decline], [data-cancel-decline]');
+      if (toggle) {
+        const id = toggle.dataset.toggleDecline || toggle.dataset.cancelDecline;
+        if (!this.requests.some((item) => item.id === id && item.status === 'pending')) return;
+        const open = !toggle.dataset.cancelDecline && !this.openDeclines.has(id);
+        if (open) this.openDeclines.add(id);
+        else this.openDeclines.delete(id);
+        const review = toggle.closest('.correction-request-review');
+        const panel = review.querySelector('.correction-decline-panel');
+        panel.hidden = !open;
+        review.querySelector('[data-toggle-decline]').setAttribute('aria-expanded', String(open));
+        if (open) panel.querySelector('textarea').focus();
+        return;
+      }
+    }
     if (!this.admin) {
       if (this.busy) return;
       if (event.target.closest('[data-request-summary]')) {
@@ -546,6 +577,7 @@ export class CorrectionRequestsController {
     this.unsubscribe?.();
     this.updateBadge(0);
     this.loading.dispose();
+    this.openDeclines.clear();
     this.root?.removeEventListener('submit', this.onSubmit);
     this.root?.removeEventListener('click', this.onClick);
     this.root?.removeEventListener('input', this.onInput);

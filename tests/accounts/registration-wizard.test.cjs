@@ -65,6 +65,11 @@ async function fixture({ resubmit = false } = {}) {
     { context }
   );
   await entry.link((specifier) => {
+    if (specifier.endsWith('/ButtonProgress.js'))
+      return new vm.SourceTextModule(
+        fs.readFileSync(path.join(root, 'assets/js/controllers/ui/ButtonProgress.js'), 'utf8'),
+        { context }
+      );
     if (/\/(GenderPolicy|StudentPersonalInfo|PolicyAgreementPolicy)\.js$/.test(specifier))
       return new vm.SourceTextModule(
         fs.readFileSync(

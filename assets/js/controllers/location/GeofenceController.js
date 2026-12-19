@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { GeofenceBoundary, MAX_CIRCLE_RADIUS_METERS } from './GeofenceBoundary.js';
 let leafletPromise;
 function loadAsset(type, url) {
@@ -239,23 +240,28 @@ export class GeofenceController {
   }
 
   async searchPlace() {
-    const text = this.search.value.trim();
-    if (!text || this.searchButton.disabled) return;
-    this.searchButton.disabled = true;
-    try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}`,
-        { headers: { Accept: 'application/json' } }
-      );
-      if (!response.ok) throw new Error('Location search failed. Try again.');
-      const [result] = await response.json();
-      if (!result) throw new Error('No matching place found.');
-      await this.place(result.lat, result.lon, result.display_name);
-    } catch (error) {
-      this.showToast('Location search unavailable', error.message);
-    } finally {
-      this.searchButton.disabled = false;
-    }
+    return withButtonProgress(
+      () => this.searchButton,
+      async () => {
+        const text = this.search.value.trim();
+        if (!text || this.searchButton.disabled) return;
+        this.searchButton.disabled = true;
+        try {
+          const response = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}`,
+            { headers: { Accept: 'application/json' } }
+          );
+          if (!response.ok) throw new Error('Location search failed. Try again.');
+          const [result] = await response.json();
+          if (!result) throw new Error('No matching place found.');
+          await this.place(result.lat, result.lon, result.display_name);
+        } catch (error) {
+          this.showToast('Location search unavailable', error.message);
+        } finally {
+          this.searchButton.disabled = false;
+        }
+      }
+    );
   }
 
   invalidate() {

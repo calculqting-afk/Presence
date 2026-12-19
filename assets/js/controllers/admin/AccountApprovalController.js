@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { PendingRequestsWatch } from './PendingRequestsWatch.js';
 import { renderAdminNavigationBadge } from '../dashboard/AdminNavigationBadges.js';
 import {
@@ -196,55 +197,62 @@ export class AccountApprovalController {
     };
   }
   async confirmDecision() {
-    if (!this.pending) return;
-    const action = this.pending;
-    this.confirm.disabled = true;
-    const label = this.confirm.textContent;
-    this.confirm.textContent = 'Saving…';
-    try {
-      const request = this.requests.find((item) => item.id === action.requestId);
-      if (!request)
-        throw new Error('This registration request is no longer pending. Refresh and try again.');
-      if (action.decision === 'approve') {
-        const student = this.approvedStudent(request);
-        const batch = writeBatch(this.db);
-        batch.set(doc(this.db, 'students', student.uid), student);
-        batch.set(doc(this.db, 'studentIds', student.accountIdKey), {
-          studentId: student.accountId,
-          uid: student.uid,
-          createdAt: serverTimestamp(),
-        });
-        batch.update(doc(this.db, 'registrationRequests', action.requestId), {
-          status: 'approved',
-          reviewedAt: serverTimestamp(),
-          reviewedBy: this.user.uid,
-          updatedAt: serverTimestamp(),
-        });
-        await batch.commit();
-        this.onApprovedStudent(student);
-      } else {
-        await updateDoc(doc(this.db, 'registrationRequests', action.requestId), {
-          status: 'declined',
-          reviewedAt: serverTimestamp(),
-          reviewedBy: this.user.uid,
-          updatedAt: serverTimestamp(),
-        });
+    return withButtonProgress(
+      () => this.confirm,
+      async () => {
+        if (!this.pending) return;
+        const action = this.pending;
+        this.confirm.disabled = true;
+        const label = this.confirm.textContent;
+        this.confirm.textContent = 'Saving…';
+        try {
+          const request = this.requests.find((item) => item.id === action.requestId);
+          if (!request)
+            throw new Error(
+              'This registration request is no longer pending. Refresh and try again.'
+            );
+          if (action.decision === 'approve') {
+            const student = this.approvedStudent(request);
+            const batch = writeBatch(this.db);
+            batch.set(doc(this.db, 'students', student.uid), student);
+            batch.set(doc(this.db, 'studentIds', student.accountIdKey), {
+              studentId: student.accountId,
+              uid: student.uid,
+              createdAt: serverTimestamp(),
+            });
+            batch.update(doc(this.db, 'registrationRequests', action.requestId), {
+              status: 'approved',
+              reviewedAt: serverTimestamp(),
+              reviewedBy: this.user.uid,
+              updatedAt: serverTimestamp(),
+            });
+            await batch.commit();
+            this.onApprovedStudent(student);
+          } else {
+            await updateDoc(doc(this.db, 'registrationRequests', action.requestId), {
+              status: 'declined',
+              reviewedAt: serverTimestamp(),
+              reviewedBy: this.user.uid,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          this.closeModal();
+          this.notify(
+            action.decision === 'approve' ? 'Account approved' : 'Request declined',
+            action.decision === 'approve'
+              ? 'The student is now counted in Registered students and can sign in.'
+              : 'Their request was declined and dashboard access remains blocked.'
+          );
+        } catch (error) {
+          this.notify(
+            'Unable to update request',
+            String(error.message || 'Please try again.').replace(/^.*?:\s*/, '')
+          );
+        } finally {
+          this.confirm.disabled = false;
+          this.confirm.textContent = label;
+        }
       }
-      this.closeModal();
-      this.notify(
-        action.decision === 'approve' ? 'Account approved' : 'Request declined',
-        action.decision === 'approve'
-          ? 'The student is now counted in Registered students and can sign in.'
-          : 'Their request was declined and dashboard access remains blocked.'
-      );
-    } catch (error) {
-      this.notify(
-        'Unable to update request',
-        String(error.message || 'Please try again.').replace(/^.*?:\s*/, '')
-      );
-    } finally {
-      this.confirm.disabled = false;
-      this.confirm.textContent = label;
-    }
+    );
   }
 }

@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import {
   collection,
   query,
@@ -170,42 +171,47 @@ export class AttendanceCorrectionHistoryController {
     await this.load();
   }
   async load() {
-    if (
-      this.busy ||
-      !this.more ||
-      !this.record ||
-      this.modal.hidden ||
-      !hasPermission(this.getRole(), 'viewAttendance')
-    )
-      return;
-    const generation = this.generation;
-    this.busy = true;
-    this.failed = false;
-    this.draw();
-    try {
-      const result = await this.repository.page({
-        attendanceId: this.record.id,
-        cursor: this.cursor,
-        size: 20,
-      });
-      if (generation !== this.generation || this.modal.hidden) return;
-      const ids = new Set(this.records.map((item) => item.id));
-      this.records.push(...result.records.filter((item) => !ids.has(item.id)));
-      this.cursor = result.cursor;
-      this.more = result.more;
-    } catch (error) {
-      if (generation !== this.generation) return;
-      this.failed = true;
-      this.error =
-        error.code === 'permission-denied'
-          ? 'History access was denied. Sign in again to verify your access.'
-          : 'Couldn’t load history. Check your connection and retry.';
-    } finally {
-      if (generation === this.generation) {
-        this.busy = false;
+    return withButtonProgress(
+      () => this.field('correctionHistoryMore'),
+      async () => {
+        if (
+          this.busy ||
+          !this.more ||
+          !this.record ||
+          this.modal.hidden ||
+          !hasPermission(this.getRole(), 'viewAttendance')
+        )
+          return;
+        const generation = this.generation;
+        this.busy = true;
+        this.failed = false;
         this.draw();
+        try {
+          const result = await this.repository.page({
+            attendanceId: this.record.id,
+            cursor: this.cursor,
+            size: 20,
+          });
+          if (generation !== this.generation || this.modal.hidden) return;
+          const ids = new Set(this.records.map((item) => item.id));
+          this.records.push(...result.records.filter((item) => !ids.has(item.id)));
+          this.cursor = result.cursor;
+          this.more = result.more;
+        } catch (error) {
+          if (generation !== this.generation) return;
+          this.failed = true;
+          this.error =
+            error.code === 'permission-denied'
+              ? 'History access was denied. Sign in again to verify your access.'
+              : 'Couldn’t load history. Check your connection and retry.';
+        } finally {
+          if (generation === this.generation) {
+            this.busy = false;
+            this.draw();
+          }
+        }
       }
-    }
+    );
   }
   draw() {
     const escape = this.escapeHtml;

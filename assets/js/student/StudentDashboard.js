@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../controllers/ui/ButtonProgress.js';
 import { EventRosterRepository } from '../controllers/events/EventRosterRepository.js';
 import { FaceEnrollmentController } from '../controllers/accounts/FaceEnrollmentController.js';
 import { profileFormState, sameProfileForm } from '../core/students/ProfileFormState.js';
@@ -1603,67 +1604,78 @@ export class StudentDashboard {
     dashboard.document.querySelector('#profileFirstName').focus();
   }
   async handleStudentProfileFormSubmit(event) {
-    const dashboard = this;
-    event.preventDefault();
-    const newAccountId = dashboard.document.querySelector('#profileAccountId').value.trim();
-    if (!/^[A-Za-z0-9._-]+$/.test(newAccountId)) {
-      showDashboardToast(
-        'Invalid Student ID',
-        'Use only letters, numbers, periods, underscores, or dashes.'
-      );
-      return;
-    }
-    const oldAccountId = dashboard.studentProfile.accountId;
-    if (newAccountId !== oldAccountId) {
-      showDashboardToast(
-        'Contact an administrator',
-        'A Super Admin or Head Admin must correct your login Student ID.'
-      );
-      return;
-    }
-    if (dashboard.profileSaveBusy) return;
-    const formState = profileFormState(
-      dashboard.document,
-      'student',
-      dashboard.pendingProfilePhoto
-    );
-    if (sameProfileForm(dashboard.studentProfileBaseline, formState)) {
-      showDashboardToast('No changes to save', 'Your profile is already up to date.');
-      return;
-    }
-    dashboard.profileSaveBusy = true;
-    try {
-      const updateData = {
-        ...hometownForm(dashboard.document, 'profile'),
-        firstName: dashboard.document.querySelector('#profileFirstName').value.trim(),
-        middleName: dashboard.document.querySelector('#profileMiddleName').value.trim(),
-        lastName: dashboard.document.querySelector('#profileLastName').value.trim(),
-        birthday: dashboard.document.querySelector('#profileBirthday').value,
-        gender: GenderPolicy.normalize(dashboard.document.querySelector('#profileGender').value),
-        course: CoursePolicy.normalize(dashboard.document.querySelector('#profileCourse').value),
-        section: dashboard.document.querySelector('#profileSection').value,
-        email: dashboard.document.querySelector('#profileEmail').value.trim(),
-        phone: dashboard.document.querySelector('#profilePhone').value.trim(),
-        photoDataUrl: dashboard.pendingProfilePhoto,
-        updatedAt: serverTimestamp(),
-      };
-      await setDoc(doc(db, 'students', currentUser.uid), updateData, { merge: true });
-      if (D1_DIRECTORY_ENABLED) {
-        void new StudentDirectoryClient().sync(auth.currentUser, currentUser.uid).catch(() => {});
+    return withButtonProgress(
+      () => event.target?.querySelector?.('[type="submit"]'),
+      async () => {
+        const dashboard = this;
+        event.preventDefault();
+        const newAccountId = dashboard.document.querySelector('#profileAccountId').value.trim();
+        if (!/^[A-Za-z0-9._-]+$/.test(newAccountId)) {
+          showDashboardToast(
+            'Invalid Student ID',
+            'Use only letters, numbers, periods, underscores, or dashes.'
+          );
+          return;
+        }
+        const oldAccountId = dashboard.studentProfile.accountId;
+        if (newAccountId !== oldAccountId) {
+          showDashboardToast(
+            'Contact an administrator',
+            'A Super Admin or Head Admin must correct your login Student ID.'
+          );
+          return;
+        }
+        if (dashboard.profileSaveBusy) return;
+        const formState = profileFormState(
+          dashboard.document,
+          'student',
+          dashboard.pendingProfilePhoto
+        );
+        if (sameProfileForm(dashboard.studentProfileBaseline, formState)) {
+          showDashboardToast('No changes to save', 'Your profile is already up to date.');
+          return;
+        }
+        dashboard.profileSaveBusy = true;
+        try {
+          const updateData = {
+            ...hometownForm(dashboard.document, 'profile'),
+            firstName: dashboard.document.querySelector('#profileFirstName').value.trim(),
+            middleName: dashboard.document.querySelector('#profileMiddleName').value.trim(),
+            lastName: dashboard.document.querySelector('#profileLastName').value.trim(),
+            birthday: dashboard.document.querySelector('#profileBirthday').value,
+            gender: GenderPolicy.normalize(
+              dashboard.document.querySelector('#profileGender').value
+            ),
+            course: CoursePolicy.normalize(
+              dashboard.document.querySelector('#profileCourse').value
+            ),
+            section: dashboard.document.querySelector('#profileSection').value,
+            email: dashboard.document.querySelector('#profileEmail').value.trim(),
+            phone: dashboard.document.querySelector('#profilePhone').value.trim(),
+            photoDataUrl: dashboard.pendingProfilePhoto,
+            updatedAt: serverTimestamp(),
+          };
+          await setDoc(doc(db, 'students', currentUser.uid), updateData, { merge: true });
+          if (D1_DIRECTORY_ENABLED) {
+            void new StudentDirectoryClient()
+              .sync(auth.currentUser, currentUser.uid)
+              .catch(() => {});
+          }
+          dashboard.closeStudentProfileModal();
+          dashboard.studentProfileBaseline = formState;
+          showDashboardToast('Profile updated', 'Your changes are now live.');
+        } catch (error) {
+          showDashboardToast(
+            'Unable to update profile',
+            error.code === 'permission-denied'
+              ? 'Publish the latest database rules first.'
+              : error.message
+          );
+        } finally {
+          dashboard.profileSaveBusy = false;
+        }
       }
-      dashboard.closeStudentProfileModal();
-      dashboard.studentProfileBaseline = formState;
-      showDashboardToast('Profile updated', 'Your changes are now live.');
-    } catch (error) {
-      showDashboardToast(
-        'Unable to update profile',
-        error.code === 'permission-denied'
-          ? 'Publish the latest database rules first.'
-          : error.message
-      );
-    } finally {
-      dashboard.profileSaveBusy = false;
-    }
+    );
   }
   async handleProfilePhotoChange(event) {
     const dashboard = this;
@@ -1719,141 +1731,152 @@ export class StudentDashboard {
     return user;
   }
   async handleRequiredPasswordChangeFormSubmit(event) {
-    const dashboard = this;
-    event.preventDefault();
-    if (dashboard.requiredPasswordChangeBusy || dashboard.passwordRecovery?.active) return;
-    const newPassword = dashboard.document.querySelector('#requiredNewPassword').value;
-    const confirmPassword = dashboard.document.querySelector('#requiredConfirmPassword').value;
-    const passwordError = StudentPasswordPolicy.newPasswordError(
-      newPassword,
-      dashboard.studentProfile || currentUserProfile
-    );
-    if (passwordError) {
-      showDashboardToast('Invalid password', passwordError);
-      dashboard.document.querySelector('#requiredNewPassword').focus();
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      showDashboardToast('Passwords do not match', 'Enter the same new password in both fields.');
-      dashboard.document.querySelector('#requiredConfirmPassword').focus();
-      return;
-    }
-    dashboard.requiredPasswordChangeBusy = true;
-    dashboard.completeRequiredPasswordChange.disabled = true;
-    dashboard.document.querySelector('#requiredPasswordSignOut').disabled = true;
-    dashboard.completeRequiredPasswordChange.textContent = 'Saving password…';
-    const finishSync = DeviceSessionController.pausePasswordSync(
-      dashboard.subscriptions,
-      dashboard.window
-    );
-    const expectedUid = auth.currentUser?.uid,
-      email = auth.currentUser?.email;
-    let signInAfter = 0;
-    const recover = (saved, error) => {
-      dashboard.passwordRecovery ||= new PasswordRecoveryController({
-        document: dashboard.document,
-        window: dashboard.window,
-        notify: showDashboardToast,
-      });
-      dashboard.scope?.addCleanup?.(() => dashboard.passwordRecovery?.dispose());
-      dashboard.passwordRecovery.enter({
-        saved,
-        error,
-        retry: async () => {
-          if (auth.currentUser && auth.currentUser.uid !== expectedUid)
-            throw Error('Your account changed. Return to login to continue.');
-          await new Promise((resolve) =>
-            dashboard.window.setTimeout(resolve, Math.max(0, signInAfter * 1000 + 200 - Date.now()))
+    return withButtonProgress(
+      () => this.completeRequiredPasswordChange,
+      async () => {
+        const dashboard = this;
+        event.preventDefault();
+        if (dashboard.requiredPasswordChangeBusy || dashboard.passwordRecovery?.active) return;
+        const newPassword = dashboard.document.querySelector('#requiredNewPassword').value;
+        const confirmPassword = dashboard.document.querySelector('#requiredConfirmPassword').value;
+        const passwordError = StudentPasswordPolicy.newPasswordError(
+          newPassword,
+          dashboard.studentProfile || currentUserProfile
+        );
+        if (passwordError) {
+          showDashboardToast('Invalid password', passwordError);
+          dashboard.document.querySelector('#requiredNewPassword').focus();
+          return;
+        }
+        if (newPassword !== confirmPassword) {
+          showDashboardToast(
+            'Passwords do not match',
+            'Enter the same new password in both fields.'
           );
-          if (!dashboard.passwordRecovery?.active) return;
-          const credential = await signInAfterPasswordReset(auth, email, newPassword);
-          if (credential.user?.uid !== expectedUid)
-            throw Error('Your account changed. Return to login to continue.');
-          if (!dashboard.passwordRecovery?.active) return;
-          if (dashboard.document.body.hasAttribute?.('data-device-session-enabled'))
-            await DeviceSessionController.rebind(credential.user);
-          if (!dashboard.passwordRecovery?.active) return;
-          dashboard.window.location.reload();
-        },
-      });
-    };
-    let passwordUpdated = false;
-    try {
-      if (dashboard.studentProfile.passwordResetRequired === true) {
-        const email = auth.currentUser.email;
-        dashboard.passwordResetApi ||= new PasswordResetApi();
-        const result = await dashboard.passwordResetApi.complete(auth.currentUser, newPassword);
-        signInAfter = result.signInAfter || 0;
-        passwordUpdated = true;
-        await new Promise((resolve) =>
-          dashboard.window.setTimeout(
-            resolve,
-            Math.max(0, result.signInAfter * 1000 + 200 - Date.now())
-          )
+          dashboard.document.querySelector('#requiredConfirmPassword').focus();
+          return;
+        }
+        dashboard.requiredPasswordChangeBusy = true;
+        dashboard.completeRequiredPasswordChange.disabled = true;
+        dashboard.document.querySelector('#requiredPasswordSignOut').disabled = true;
+        dashboard.completeRequiredPasswordChange.textContent = 'Saving password…';
+        const finishSync = DeviceSessionController.pausePasswordSync(
+          dashboard.subscriptions,
+          dashboard.window
         );
-        await signInAfterPasswordReset(auth, email, newPassword);
-        if (dashboard.document.body.hasAttribute?.('data-device-session-enabled'))
-          await DeviceSessionController.rebind(auth.currentUser);
-        dashboard.window.location.reload();
-        return;
-      } else {
-        const user = auth.currentUser || currentUser;
-        const email = user.email;
-        dashboard.passwordResetApi ||= new PasswordResetApi();
-        const result = await dashboard.passwordResetApi.completeFirstLogin(user, newPassword);
-        signInAfter = result.signInAfter || 0;
-        passwordUpdated = true;
-        await new Promise((resolve) =>
-          dashboard.window.setTimeout(
-            resolve,
-            Math.max(0, result.signInAfter * 1000 + 200 - Date.now())
-          )
-        );
-        if (dashboard.document.body.hasAttribute?.('data-device-session-enabled')) {
-          await dashboard.restorePasswordSession(email, newPassword);
-        } else await signInAfterPasswordReset(auth, email, newPassword);
-        dashboard.window.location.reload();
-        return;
-      }
-    } catch (error) {
-      if (
-        passwordUpdated ||
-        !Number.isFinite(error.status) ||
-        error.status >= 500 ||
-        error.status === 408
-      ) {
-        recover(passwordUpdated, error);
-        return;
-      }
-      if (!passwordUpdated) {
-        // A failed request can be ambiguous after a password update. Resume
-        // only if the backend confirms this device session still has authority.
+        const expectedUid = auth.currentUser?.uid,
+          email = auth.currentUser?.email;
+        let signInAfter = 0;
+        const recover = (saved, error) => {
+          dashboard.passwordRecovery ||= new PasswordRecoveryController({
+            document: dashboard.document,
+            window: dashboard.window,
+            notify: showDashboardToast,
+          });
+          dashboard.scope?.addCleanup?.(() => dashboard.passwordRecovery?.dispose());
+          dashboard.passwordRecovery.enter({
+            saved,
+            error,
+            retry: async () => {
+              if (auth.currentUser && auth.currentUser.uid !== expectedUid)
+                throw Error('Your account changed. Return to login to continue.');
+              await new Promise((resolve) =>
+                dashboard.window.setTimeout(
+                  resolve,
+                  Math.max(0, signInAfter * 1000 + 200 - Date.now())
+                )
+              );
+              if (!dashboard.passwordRecovery?.active) return;
+              const credential = await signInAfterPasswordReset(auth, email, newPassword);
+              if (credential.user?.uid !== expectedUid)
+                throw Error('Your account changed. Return to login to continue.');
+              if (!dashboard.passwordRecovery?.active) return;
+              if (dashboard.document.body.hasAttribute?.('data-device-session-enabled'))
+                await DeviceSessionController.rebind(credential.user);
+              if (!dashboard.passwordRecovery?.active) return;
+              dashboard.window.location.reload();
+            },
+          });
+        };
+        let passwordUpdated = false;
         try {
-          const status = await dashboard.passwordResetApi.call(
-            '/v1/session/status',
-            auth.currentUser,
-            {}
-          );
-          finishSync(status.current === true);
-        } catch {}
+          if (dashboard.studentProfile.passwordResetRequired === true) {
+            const email = auth.currentUser.email;
+            dashboard.passwordResetApi ||= new PasswordResetApi();
+            const result = await dashboard.passwordResetApi.complete(auth.currentUser, newPassword);
+            signInAfter = result.signInAfter || 0;
+            passwordUpdated = true;
+            await new Promise((resolve) =>
+              dashboard.window.setTimeout(
+                resolve,
+                Math.max(0, result.signInAfter * 1000 + 200 - Date.now())
+              )
+            );
+            await signInAfterPasswordReset(auth, email, newPassword);
+            if (dashboard.document.body.hasAttribute?.('data-device-session-enabled'))
+              await DeviceSessionController.rebind(auth.currentUser);
+            dashboard.window.location.reload();
+            return;
+          } else {
+            const user = auth.currentUser || currentUser;
+            const email = user.email;
+            dashboard.passwordResetApi ||= new PasswordResetApi();
+            const result = await dashboard.passwordResetApi.completeFirstLogin(user, newPassword);
+            signInAfter = result.signInAfter || 0;
+            passwordUpdated = true;
+            await new Promise((resolve) =>
+              dashboard.window.setTimeout(
+                resolve,
+                Math.max(0, result.signInAfter * 1000 + 200 - Date.now())
+              )
+            );
+            if (dashboard.document.body.hasAttribute?.('data-device-session-enabled')) {
+              await dashboard.restorePasswordSession(email, newPassword);
+            } else await signInAfterPasswordReset(auth, email, newPassword);
+            dashboard.window.location.reload();
+            return;
+          }
+        } catch (error) {
+          if (
+            passwordUpdated ||
+            !Number.isFinite(error.status) ||
+            error.status >= 500 ||
+            error.status === 408
+          ) {
+            recover(passwordUpdated, error);
+            return;
+          }
+          if (!passwordUpdated) {
+            // A failed request can be ambiguous after a password update. Resume
+            // only if the backend confirms this device session still has authority.
+            try {
+              const status = await dashboard.passwordResetApi.call(
+                '/v1/session/status',
+                auth.currentUser,
+                {}
+              );
+              finishSync(status.current === true);
+            } catch {}
+          }
+          const message = passwordUpdated
+            ? 'Password changed. Sign in with the new password to continue.'
+            : error.code === 'auth/requires-recent-login'
+              ? 'Please sign out and sign in again, then create your new password immediately.'
+              : error.code === 'auth/weak-password'
+                ? 'Use a stronger password with at least 8 characters.'
+                : error.message || 'Your password could not be changed.';
+          showDashboardToast('Unable to finish password change', message);
+        } finally {
+          dashboard.requiredPasswordChangeBusy = false;
+          dashboard.document.querySelector('#requiredPasswordSignOut').disabled = false;
+          dashboard.completeRequiredPasswordChange.disabled =
+            dashboard.passwordRecovery?.active === true;
+          dashboard.completeRequiredPasswordChange.textContent = dashboard.passwordRecovery?.saved
+            ? 'Password saved'
+            : 'Save new password';
+        }
       }
-      const message = passwordUpdated
-        ? 'Password changed. Sign in with the new password to continue.'
-        : error.code === 'auth/requires-recent-login'
-          ? 'Please sign out and sign in again, then create your new password immediately.'
-          : error.code === 'auth/weak-password'
-            ? 'Use a stronger password with at least 8 characters.'
-            : error.message || 'Your password could not be changed.';
-      showDashboardToast('Unable to finish password change', message);
-    } finally {
-      dashboard.requiredPasswordChangeBusy = false;
-      dashboard.document.querySelector('#requiredPasswordSignOut').disabled = false;
-      dashboard.completeRequiredPasswordChange.disabled =
-        dashboard.passwordRecovery?.active === true;
-      dashboard.completeRequiredPasswordChange.textContent = dashboard.passwordRecovery?.saved
-        ? 'Password saved'
-        : 'Save new password';
-    }
+    );
   }
   handleStudentFineListClick(event) {
     const dashboard = this;
@@ -1880,64 +1903,69 @@ export class StudentDashboard {
     if (event.target === dashboard.geofenceErrorModal) dashboard.closeGeofenceError();
   }
   async handleStudentEventHistoryClick(clickEvent) {
-    const dashboard = this;
-    const button = clickEvent.target.closest('[data-dismiss-history]');
-    if (
-      !button ||
-      dashboard.historyRemovalBusy ||
-      !dashboard.scope.initialized ||
-      dashboard.view !== 'history'
-    )
-      return;
-    const eventId = button.dataset.dismissHistory;
-    const event = dashboard.events.find((item) => item.id === eventId);
-    if (!event || !isEventFinished(event) || dashboard.dismissedIds.has(eventId)) return;
-    const uid = currentUser?.uid;
-    if (!uid) return;
-    const originalLabel = button.textContent;
-    dashboard.historyRemovalBusy = true;
-    button.disabled = true;
-    try {
-      const confirmed = await dashboard.historyRemovalConfirmation.open(false, {
-        title: 'Remove from your history?',
-        message: `Hide “${event.name || 'this event'}” from your event history? Your attendance records and the school event will NOT be deleted. Wait five seconds, then confirm to continue.`,
-        label: 'Remove from history',
-        countdown: 5,
-      });
-      if (
-        !confirmed ||
-        !dashboard.scope.initialized ||
-        dashboard.view !== 'history' ||
-        currentUser?.uid !== uid
-      )
-        return;
-      const latestEvent = dashboard.events.find((item) => item.id === eventId);
-      if (!latestEvent || !isEventFinished(latestEvent) || dashboard.dismissedIds.has(eventId))
-        return;
-      button.textContent = 'Removing…';
-      await setDoc(doc(db, 'dismissedHistory', `${uid}_${eventId}`), {
-        studentUid: uid,
-        eventId,
-        dismissedAt: serverTimestamp(),
-      });
-      if (!dashboard.scope.initialized) return;
-      dashboard.dismissedIds.add(eventId);
-      dashboard.scheduleEventRender();
-      showDashboardToast(
-        'History entry removed',
-        'Hidden from your history. Your attendance record is unchanged.'
-      );
-    } catch (error) {
-      if (dashboard.scope.initialized)
-        showDashboardToast(
-          'Unable to remove history entry',
-          'The removal could not be confirmed. Check your connection and refresh before retrying.'
-        );
-    } finally {
-      dashboard.historyRemovalBusy = false;
-      button.disabled = false;
-      button.textContent = originalLabel;
-    }
+    return withButtonProgress(
+      () => clickEvent.target?.closest?.('button'),
+      async () => {
+        const dashboard = this;
+        const button = clickEvent.target.closest('[data-dismiss-history]');
+        if (
+          !button ||
+          dashboard.historyRemovalBusy ||
+          !dashboard.scope.initialized ||
+          dashboard.view !== 'history'
+        )
+          return;
+        const eventId = button.dataset.dismissHistory;
+        const event = dashboard.events.find((item) => item.id === eventId);
+        if (!event || !isEventFinished(event) || dashboard.dismissedIds.has(eventId)) return;
+        const uid = currentUser?.uid;
+        if (!uid) return;
+        const originalLabel = button.textContent;
+        dashboard.historyRemovalBusy = true;
+        button.disabled = true;
+        try {
+          const confirmed = await dashboard.historyRemovalConfirmation.open(false, {
+            title: 'Remove from your history?',
+            message: `Hide “${event.name || 'this event'}” from your event history? Your attendance records and the school event will NOT be deleted. Wait five seconds, then confirm to continue.`,
+            label: 'Remove from history',
+            countdown: 5,
+          });
+          if (
+            !confirmed ||
+            !dashboard.scope.initialized ||
+            dashboard.view !== 'history' ||
+            currentUser?.uid !== uid
+          )
+            return;
+          const latestEvent = dashboard.events.find((item) => item.id === eventId);
+          if (!latestEvent || !isEventFinished(latestEvent) || dashboard.dismissedIds.has(eventId))
+            return;
+          button.textContent = 'Removing…';
+          await setDoc(doc(db, 'dismissedHistory', `${uid}_${eventId}`), {
+            studentUid: uid,
+            eventId,
+            dismissedAt: serverTimestamp(),
+          });
+          if (!dashboard.scope.initialized) return;
+          dashboard.dismissedIds.add(eventId);
+          dashboard.scheduleEventRender();
+          showDashboardToast(
+            'History entry removed',
+            'Hidden from your history. Your attendance record is unchanged.'
+          );
+        } catch (error) {
+          if (dashboard.scope.initialized)
+            showDashboardToast(
+              'Unable to remove history entry',
+              'The removal could not be confirmed. Check your connection and refresh before retrying.'
+            );
+        } finally {
+          dashboard.historyRemovalBusy = false;
+          button.disabled = false;
+          button.textContent = originalLabel;
+        }
+      }
+    );
   }
   async handleStudentAttendanceListClick(clickEvent) {
     const dashboard = this;

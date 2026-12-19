@@ -1,3 +1,4 @@
+import { beginButtonProgress, withButtonProgress } from '../ui/ButtonProgress.js';
 import { ControllerScope } from '../../core/shared/ControllerScope.js';
 import { AttendanceReportRepository } from './AttendanceReportRepository.js';
 import { AttendanceReportService } from './AttendanceReportService.js';
@@ -169,6 +170,9 @@ export class AttendanceReportController {
   }
   begin(event, ids, key, sessions = [event]) {
     this.stopWatch();
+    this.finishVerification = beginButtonProgress(
+      this.dialog?.querySelector('[data-report-retry]')
+    );
     this.selectionKey = key;
     this.error = '';
     this.timedOut = false;
@@ -240,6 +244,10 @@ export class AttendanceReportController {
     );
   }
   render() {
+    if (this.ready() || this.error || this.timedOut) {
+      this.finishVerification?.();
+      this.finishVerification = null;
+    }
     if (!this.active || !this.dialog) return;
     const find = (selector) => this.dialog.querySelector(selector),
       context = this.context();
@@ -351,35 +359,43 @@ export class AttendanceReportController {
     find('[data-report-next]').disabled = (this.page + 1) * 50 >= rows.length;
   }
   async export(mode) {
-    if (this.exporting || !this.active) return;
-    this.refreshContext();
-    if (!this.valid) return;
-    const report = this.report; // Freeze the verified report at the click, not after asynchronous PDF rendering.
-    this.exporting = true;
-    this.render();
-    try {
-      const bytes = await this.exporter.generate(report);
-      if (!this.scope.initialized || !this.active || !this.can() || !this.online()) return;
-      const name =
-        `Presence-attendance-${report.event.date}-${report.event.id}-${report.filters.session || 'session'}`
-          .replace(/[^a-zA-Z0-9._-]/g, '_')
-          .slice(0, 120) + '.pdf';
-      const result = await this.files.deliver(bytes, name, mode);
-      if (this.active)
-        this.notify(
-          result.cancelled ? 'Save cancelled' : 'PDF ready',
-          result.cancelled
-            ? 'No PDF was saved.'
-            : mode === 'share'
-              ? 'Android share dialog opened. Choose a trusted recipient.'
-              : 'The PDF save/download was started. It is a fixed snapshot.'
-        );
-    } catch (error) {
-      if (this.active) this.notify('Unable to export PDF', error.message || 'Please retry.');
-    } finally {
-      this.exporting = false;
-      this.render();
-    }
+    return withButtonProgress(
+      () =>
+        this.dialog?.querySelector(
+          mode === 'share' ? '[data-report-share]' : '[data-report-download]'
+        ),
+      async () => {
+        if (this.exporting || !this.active) return;
+        this.refreshContext();
+        if (!this.valid) return;
+        const report = this.report; // Freeze the verified report at the click, not after asynchronous PDF rendering.
+        this.exporting = true;
+        this.render();
+        try {
+          const bytes = await this.exporter.generate(report);
+          if (!this.scope.initialized || !this.active || !this.can() || !this.online()) return;
+          const name =
+            `Presence-attendance-${report.event.date}-${report.event.id}-${report.filters.session || 'session'}`
+              .replace(/[^a-zA-Z0-9._-]/g, '_')
+              .slice(0, 120) + '.pdf';
+          const result = await this.files.deliver(bytes, name, mode);
+          if (this.active)
+            this.notify(
+              result.cancelled ? 'Save cancelled' : 'PDF ready',
+              result.cancelled
+                ? 'No PDF was saved.'
+                : mode === 'share'
+                  ? 'Android share dialog opened. Choose a trusted recipient.'
+                  : 'The PDF save/download was started. It is a fixed snapshot.'
+            );
+        } catch (error) {
+          if (this.active) this.notify('Unable to export PDF', error.message || 'Please retry.');
+        } finally {
+          this.exporting = false;
+          this.render();
+        }
+      }
+    );
   }
   chooseWorkbook() {
     if (this.exporting || !this.active || !this.can()) return;
@@ -398,6 +414,8 @@ export class AttendanceReportController {
     this.workbook.open();
   }
   stopWatch() {
+    this.finishVerification?.();
+    this.finishVerification = null;
     this.generation++;
     this.window.clearTimeout(this.timeout);
     this.unsubscribe?.();

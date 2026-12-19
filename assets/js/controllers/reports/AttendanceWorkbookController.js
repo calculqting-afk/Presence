@@ -1,3 +1,4 @@
+import { beginButtonProgress, withButtonProgress } from '../ui/ButtonProgress.js';
 import { AttendanceViews } from '../attendance/AttendanceViews.js';
 import { EventAudiencePolicy } from '../events/EventAudiencePolicy.js';
 import { formatEventTime } from '../../core/dashboard/DashboardPresentation.js';
@@ -141,6 +142,8 @@ export class AttendanceWorkbookController {
     return `Attendance participants: ${EventAudiencePolicy.label(event)}${event.audienceGroups ? '' : ' · Course assignment not confirmed'}`;
   }
   invalidate() {
+    this.finishPreview?.();
+    this.finishPreview = null;
     this.version++;
     this.stop?.();
     this.stop = null;
@@ -166,6 +169,7 @@ export class AttendanceWorkbookController {
         'Connect and wait for the full student directory to be verified, then preview again.';
       return;
     }
+    this.finishPreview = beginButtonProgress(this.previewButton);
     const version = this.version,
       events = this.context().events;
     const filters = { sort: 'last-name-asc' };
@@ -174,6 +178,8 @@ export class AttendanceWorkbookController {
       if (version !== this.version || !this.dialog) return;
       this.reports = null;
       this.saveButton.disabled = true;
+      this.finishPreview?.();
+      this.finishPreview = null;
       this.status.textContent = message;
       clearTimeout(this.timeout);
       this.stop?.();
@@ -223,6 +229,8 @@ export class AttendanceWorkbookController {
             const count = reports.reduce((sum, report) => sum + report.rows.length, 0);
             if (count > 5000)
               throw new Error('More than 5,000 student rows. Select fewer sessions.');
+            this.finishPreview?.();
+            this.finishPreview = null;
             this.reports = reports;
             clearTimeout(this.timeout);
             this.previewList.replaceChildren();
@@ -252,52 +260,59 @@ export class AttendanceWorkbookController {
     }
   }
   async save() {
-    if (
-      this.busy ||
-      !this.reports ||
-      !this.dialog ||
-      !this.can() ||
-      !this.online() ||
-      !this.context().studentsReady
-    )
-      return;
-    const reports = this.reports,
-      version = this.version;
-    this.busy = true;
-    this.saveButton.disabled = true;
-    this.saveButton.textContent = 'Preparing Excel…';
-    try {
-      const bytes = await this.exporter.generateSessions(reports);
-      if (
-        !this.dialog ||
-        version !== this.version ||
-        !this.can() ||
-        !this.online() ||
-        !this.context().studentsReady
-      )
-        return;
-      const dates = reports.map((report) => report.event.date).sort();
-      const result = await this.files.deliver(
-        bytes,
-        `Presence-attendance-${dates[0]}-to-${dates.at(-1)}.xlsx`
-      );
-      this.notify(
-        result.cancelled ? 'Save cancelled' : 'Excel ready',
-        result.cancelled
-          ? 'No workbook was saved.'
-          : `${reports.length} session worksheets in one workbook. Save/download started.`
-      );
-    } catch (error) {
-      this.notify('Unable to export Excel', error.message || 'Please retry.');
-    } finally {
-      this.busy = false;
-      if (this.dialog) {
-        this.saveButton.textContent = 'Download Excel';
-        this.saveButton.disabled = !this.reports;
+    return withButtonProgress(
+      () => this.saveButton,
+      async () => {
+        if (
+          this.busy ||
+          !this.reports ||
+          !this.dialog ||
+          !this.can() ||
+          !this.online() ||
+          !this.context().studentsReady
+        )
+          return;
+        const reports = this.reports,
+          version = this.version;
+        this.busy = true;
+        this.saveButton.disabled = true;
+        this.saveButton.textContent = 'Preparing Excel…';
+        try {
+          const bytes = await this.exporter.generateSessions(reports);
+          if (
+            !this.dialog ||
+            version !== this.version ||
+            !this.can() ||
+            !this.online() ||
+            !this.context().studentsReady
+          )
+            return;
+          const dates = reports.map((report) => report.event.date).sort();
+          const result = await this.files.deliver(
+            bytes,
+            `Presence-attendance-${dates[0]}-to-${dates.at(-1)}.xlsx`
+          );
+          this.notify(
+            result.cancelled ? 'Save cancelled' : 'Excel ready',
+            result.cancelled
+              ? 'No workbook was saved.'
+              : `${reports.length} session worksheets in one workbook. Save/download started.`
+          );
+        } catch (error) {
+          this.notify('Unable to export Excel', error.message || 'Please retry.');
+        } finally {
+          this.busy = false;
+          if (this.dialog) {
+            this.saveButton.textContent = 'Download Excel';
+            this.saveButton.disabled = !this.reports;
+          }
+        }
       }
-    }
+    );
   }
   close() {
+    this.finishPreview?.();
+    this.finishPreview = null;
     if (this.onOffline) this.window?.removeEventListener('offline', this.onOffline);
     this.version++;
     this.stop?.();

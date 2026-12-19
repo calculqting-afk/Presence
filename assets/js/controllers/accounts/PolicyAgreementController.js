@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import { ControllerScope } from '../../core/shared/ControllerScope.js';
 import { PolicyAgreementPolicy as Policy } from '../../core/accounts/PolicyAgreementPolicy.js';
 
@@ -64,83 +65,98 @@ export class PolicyAgreementController {
     this.error.textContent = Policy.message;
   }
   async verify() {
-    if (this.busy) return;
-    this.busy = true;
-    this.ready = false;
-    this.proceed.disabled = this.checkbox.disabled = true;
-    this.retry.hidden = true;
-    this.error.textContent = '';
-    this.status.textContent = 'Checking your saved agreement…';
-    try {
-      const receipt = await this.read();
-      if (!this.scope.initialized || this.leaving) return;
-      if (Policy.accepted(receipt, this.uid)) {
-        this.finish(true);
-        return;
+    return withButtonProgress(
+      () => this.retry,
+      async () => {
+        if (this.busy) return;
+        this.busy = true;
+        this.ready = false;
+        this.proceed.disabled = this.checkbox.disabled = true;
+        this.retry.hidden = true;
+        this.error.textContent = '';
+        this.status.textContent = 'Checking your saved agreement…';
+        try {
+          const receipt = await this.read();
+          if (!this.scope.initialized || this.leaving) return;
+          if (Policy.accepted(receipt, this.uid)) {
+            this.finish(true);
+            return;
+          }
+          this.ready = true;
+          this.proceed.disabled = this.checkbox.disabled = false;
+          this.status.textContent = 'Your choice is saved to your account.';
+          if (!this.dialog.open) this.dialog.showModal?.();
+          this.checkbox.focus({ preventScroll: true });
+        } catch {
+          if (!this.scope.initialized) return;
+          this.error.textContent =
+            'Unable to verify your agreement. Check your connection and try again.';
+          this.status.textContent = 'Agreement has not been confirmed.';
+          this.retry.hidden = false;
+          if (!this.dialog.open) this.dialog.showModal?.();
+        } finally {
+          this.busy = false;
+        }
       }
-      this.ready = true;
-      this.proceed.disabled = this.checkbox.disabled = false;
-      this.status.textContent = 'Your choice is saved to your account.';
-      if (!this.dialog.open) this.dialog.showModal?.();
-      this.checkbox.focus({ preventScroll: true });
-    } catch {
-      if (!this.scope.initialized) return;
-      this.error.textContent =
-        'Unable to verify your agreement. Check your connection and try again.';
-      this.status.textContent = 'Agreement has not been confirmed.';
-      this.retry.hidden = false;
-      if (!this.dialog.open) this.dialog.showModal?.();
-    } finally {
-      this.busy = false;
-    }
+    );
   }
   async accept() {
-    if (this.busy || !this.ready || this.leaving) return;
-    if (!this.checkbox.checked) {
-      this.explain();
-      this.checkbox.setAttribute('aria-invalid', 'true');
-      this.checkbox.focus();
-      return;
-    }
-    this.busy = true;
-    this.proceed.disabled = this.checkbox.disabled = true;
-    this.proceed.textContent = 'Saving…';
-    this.error.textContent = '';
-    try {
-      await this.save();
-      if (this.scope.initialized && !this.leaving) this.finish(true);
-    } catch {
-      // Another device/tab may have created the same immutable receipt meanwhile.
-      try {
-        if (Policy.accepted(await this.read(), this.uid)) {
-          if (this.scope.initialized && !this.leaving) this.finish(true);
+    return withButtonProgress(
+      () => this.proceed,
+      async () => {
+        if (this.busy || !this.ready || this.leaving) return;
+        if (!this.checkbox.checked) {
+          this.explain();
+          this.checkbox.setAttribute('aria-invalid', 'true');
+          this.checkbox.focus();
           return;
         }
-      } catch {}
-      if (this.scope.initialized)
-        this.error.textContent =
-          'Your agreement could not be saved. Check your connection and try again.';
-    } finally {
-      this.busy = false;
-      if (this.scope.initialized) {
-        this.proceed.disabled = this.checkbox.disabled = false;
-        this.proceed.textContent = 'Continue';
+        this.busy = true;
+        this.proceed.disabled = this.checkbox.disabled = true;
+        this.proceed.textContent = 'Saving…';
+        this.error.textContent = '';
+        try {
+          await this.save();
+          if (this.scope.initialized && !this.leaving) this.finish(true);
+        } catch {
+          // Another device/tab may have created the same immutable receipt meanwhile.
+          try {
+            if (Policy.accepted(await this.read(), this.uid)) {
+              if (this.scope.initialized && !this.leaving) this.finish(true);
+              return;
+            }
+          } catch {}
+          if (this.scope.initialized)
+            this.error.textContent =
+              'Your agreement could not be saved. Check your connection and try again.';
+        } finally {
+          this.busy = false;
+          if (this.scope.initialized) {
+            this.proceed.disabled = this.checkbox.disabled = false;
+            this.proceed.textContent = 'Continue';
+          }
+        }
       }
-    }
+    );
   }
   async leave() {
-    if (this.leaving) return;
-    this.leaving = true;
-    try {
-      await this.signOut();
-      this.finish(false);
-    } catch {
-      this.leaving = false;
-      if (this.scope.initialized) {
-        this.error.textContent = 'Unable to sign out. Please try again.';
-        this.retry.hidden = false;
+    return withButtonProgress(
+      () => this.dialog?.querySelector('[data-policy-signout]'),
+      async () => {
+        if (this.leaving) return;
+        this.leaving = true;
+        try {
+          await this.signOut();
+          this.finish(false);
+        } catch {
+          this.leaving = false;
+          if (this.scope.initialized) {
+            this.error.textContent = 'Unable to sign out. Please try again.';
+            this.retry.hidden = false;
+          }
+        }
       }
-    }
+    );
   }
   finish(accepted) {
     const resolve = this.resolve;

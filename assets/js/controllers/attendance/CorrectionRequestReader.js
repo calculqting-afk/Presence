@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import {
   collection,
   doc,
@@ -64,7 +65,7 @@ export class CorrectionRequestRepository {
   }
 }
 
-// Admin-only, server-confirmed pages. No listeners, polling or persistent storage.
+// Admin-only pages load on demand; navigation uses a cached aggregate count only.
 export class CorrectionRequestReader {
   constructor({
     controller,
@@ -86,6 +87,9 @@ export class CorrectionRequestReader {
     return this.controller.root.querySelector(selector);
   }
   active() {
+    return this.countActive() && this.controller.getView() === 'correction-requests';
+  }
+  countActive() {
     const c = this.controller;
     return (
       this.scope.initialized &&
@@ -93,7 +97,6 @@ export class CorrectionRequestReader {
       c.initialized &&
       c.getUser()?.uid === this.ownerUid &&
       hasPermission(c.role, 'correctAttendance') &&
-      c.getView() === 'correction-requests' &&
       c.root.ownerDocument?.visibilityState !== 'hidden'
     );
   }
@@ -113,6 +116,7 @@ export class CorrectionRequestReader {
     this.scope.listen(c.window, 'presence:password-session-start', () => {
       this.suspended = true;
       this.stop();
+      this.stopCount();
     });
     this.scope.listen(c.window, 'presence:password-session-ready', () => {
       this.suspended = false;
@@ -123,16 +127,22 @@ export class CorrectionRequestReader {
   stop() {
     this.generation++;
     this.loading = false;
+  }
+  stopCount() {
+    this.countGeneration = (this.countGeneration || 0) + 1;
+    if (this.countTask) this.countAttemptAt = this.countAt;
     this.countTask = null;
   }
   clear() {
     this.stop();
+    this.stopCount();
     this.metadata.clear();
     this.controller.requests = [];
     this.controller.available = false;
     this.controller.declineDrafts.clear();
     this.loadedAt = undefined;
     this.countAt = undefined;
+    this.countAttemptAt = undefined;
     this.cursor = null;
     this.more = false;
     this.studentId = '';
@@ -152,6 +162,14 @@ export class CorrectionRequestReader {
       this.clear();
       return;
     }
+    if (!this.countActive()) {
+      this.stop();
+      this.stopCount();
+      return;
+    }
+    // The More warning must not depend on downloading the request list first.
+    // Reuse this same count when the page opens; no additional list/detail reads.
+    void this.refreshCount();
     if (!this.active()) {
       this.stop();
       return;
@@ -167,93 +185,103 @@ export class CorrectionRequestReader {
     } else void this.load(true);
   }
   async search(id = this.studentId, status = this.status, force = false) {
-    if (!this.active() || this.controller.busy) return;
-    id = String(id || '').trim();
-    if (force) this.metadata.clear();
-    if (!['pending', 'approved', 'declined', 'all'].includes(status)) return;
-    const reuseUid = id === this.studentId && !force;
-    this.stop();
-    this.status = status;
-    this.studentId = id;
-    this.loadedAt = undefined;
-    this.needsResolution = !reuseUid;
-    this.controller.requests = [];
-    this.controller.available = false;
-    this.cursor = null;
-    this.more = false;
-    this.field('[data-request-list]').innerHTML = '';
-    const generation = this.generation;
-    this.loading = true;
-    this.error = '';
-    this.draw();
-    try {
-      const resolvedUid = reuseUid
-        ? this.studentUid
-        : id
-          ? await this.repository.resolveStudentId(id)
-          : '';
-      if (generation !== this.generation || !this.active()) return;
-      this.studentUid = resolvedUid;
-      this.needsResolution = false;
-      this.noStudent = Boolean(id && !this.studentUid);
-      this.loading = false;
-      await this.load(true, force);
-    } catch (error) {
-      if (generation !== this.generation || !this.active()) return;
-      this.loading = false;
-      this.error = this.message(error);
-      this.draw();
-    }
+    return withButtonProgress(
+      () => this.field('[data-request-id-submit]'),
+      async () => {
+        if (!this.active() || this.controller.busy) return;
+        id = String(id || '').trim();
+        if (force) this.metadata.clear();
+        if (!['pending', 'approved', 'declined', 'all'].includes(status)) return;
+        const reuseUid = id === this.studentId && !force;
+        this.stop();
+        this.status = status;
+        this.studentId = id;
+        this.loadedAt = undefined;
+        this.needsResolution = !reuseUid;
+        this.controller.requests = [];
+        this.controller.available = false;
+        this.cursor = null;
+        this.more = false;
+        this.field('[data-request-list]').innerHTML = '';
+        const generation = this.generation;
+        this.loading = true;
+        this.error = '';
+        this.draw();
+        try {
+          const resolvedUid = reuseUid
+            ? this.studentUid
+            : id
+              ? await this.repository.resolveStudentId(id)
+              : '';
+          if (generation !== this.generation || !this.active()) return;
+          this.studentUid = resolvedUid;
+          this.needsResolution = false;
+          this.noStudent = Boolean(id && !this.studentUid);
+          this.loading = false;
+          await this.load(true, force);
+        } catch (error) {
+          if (generation !== this.generation || !this.active()) return;
+          this.loading = false;
+          this.error = this.message(error);
+          this.draw();
+        }
+      }
+    );
   }
   async load(reset = false, forceCount = false) {
-    if (
-      !this.active() ||
-      this.loading ||
-      this.needsResolution ||
-      this.controller.busy ||
-      (!reset && !this.more)
-    )
-      return;
-    if (reset) {
-      this.stop();
-      this.cursor = null;
-      this.more = false;
-      this.controller.requests = [];
-      this.controller.available = false;
-      this.field('[data-request-list]').innerHTML = '';
-    }
-    const generation = this.generation;
-    this.loading = true;
-    this.error = '';
-    this.draw();
-    if (reset) void this.refreshCount(forceCount);
-    try {
-      const result = this.noStudent
-        ? { rows: [], cursor: null, more: false }
-        : await this.repository.page({
-            status: this.status,
-            studentUid: this.studentUid,
-            cursor: this.cursor,
-          });
-      if (generation !== this.generation || !this.active()) return;
-      await this.loadDetails(result.rows, generation, !forceCount);
-      if (generation !== this.generation || !this.active()) return;
-      const ids = new Set(this.controller.requests.map((item) => item.id));
-      this.controller.requests.push(...result.rows.filter((item) => !ids.has(item.id)));
-      this.cursor = result.cursor;
-      this.more = result.more;
-      if (reset || this.loadedAt === undefined) this.loadedAt = this.now();
-      this.stale = false;
-      this.controller.available = true;
-      this.controller.render();
-    } catch (error) {
-      if (generation === this.generation && this.active()) this.error = this.message(error);
-    } finally {
-      if (generation === this.generation && this.active()) {
-        this.loading = false;
+    return withButtonProgress(
+      () => this.field(reset ? '[data-request-refresh]' : '[data-request-more]'),
+      async () => {
+        if (
+          !this.active() ||
+          this.loading ||
+          this.needsResolution ||
+          this.controller.busy ||
+          (!reset && !this.more)
+        )
+          return;
+        if (reset) {
+          this.stop();
+          this.cursor = null;
+          this.more = false;
+          this.controller.requests = [];
+          this.controller.available = false;
+          this.field('[data-request-list]').innerHTML = '';
+        }
+        const generation = this.generation;
+        this.loading = true;
+        this.error = '';
         this.draw();
+        if (reset) void this.refreshCount(forceCount);
+        try {
+          const result = this.noStudent
+            ? { rows: [], cursor: null, more: false }
+            : await this.repository.page({
+                status: this.status,
+                studentUid: this.studentUid,
+                cursor: this.cursor,
+              });
+          if (generation !== this.generation || !this.active()) return;
+          await this.loadDetails(result.rows, generation, !forceCount);
+          if (generation !== this.generation || !this.active()) return;
+          const ids = new Set(this.controller.requests.map((item) => item.id));
+          this.controller.requests.push(...result.rows.filter((item) => !ids.has(item.id)));
+          this.cursor = result.cursor;
+          this.more = result.more;
+          if (reset || this.loadedAt === undefined) this.loadedAt = this.now();
+          this.stale = false;
+          this.controller.available = true;
+          this.controller.render();
+        } catch (error) {
+          if (generation === this.generation && this.active()) this.error = this.message(error);
+        } finally {
+          if (generation === this.generation && this.active()) {
+            this.loading = false;
+            this.draw();
+          }
+        }
       }
-    }
+    );
   }
   detailValues(kind) {
     const ids = new Set(
@@ -330,23 +358,34 @@ export class CorrectionRequestReader {
         : 'Could not load requests. Check your connection and try again.';
   }
   async refreshCount(force = false) {
+    const ttl = this.active() ? 60000 : 300000;
     if (
-      !this.active() ||
+      !this.countActive() ||
       (this.countTask && !force) ||
-      (!force && this.countAt !== undefined && this.now() - this.countAt < 60000)
+      (!force && this.countAttemptAt !== undefined && this.now() - this.countAttemptAt < ttl)
     )
       return;
-    const generation = this.generation;
-    const task = (this.countTask = this.repository.count());
+    const generation = this.countGeneration || 0;
+    this.countAttemptAt = this.now();
+    const task = (this.countTask = (async () => this.repository.count())());
     try {
       const count = await task;
-      if (generation === this.generation && this.active() && this.countTask === task) {
+      if (
+        generation === (this.countGeneration || 0) &&
+        this.countActive() &&
+        this.countTask === task
+      ) {
         this.controller.updateBadge(count);
         this.countAt = this.now();
         this.countFailed = false;
       }
     } catch {
-      if (generation === this.generation && this.active()) this.countFailed = true;
+      if (
+        generation === (this.countGeneration || 0) &&
+        this.countActive() &&
+        this.countTask === task
+      )
+        this.countFailed = true;
     } finally {
       if (this.countTask === task) {
         this.countTask = null;
@@ -368,9 +407,9 @@ export class CorrectionRequestReader {
       c.render();
     }
     this.stale = true;
+    void this.refreshCount(true);
     if (!this.active()) return;
     const generation = this.generation;
-    void this.refreshCount(true);
     try {
       const record = await this.repository.decision(id);
       if (generation !== this.generation || !this.active()) return;

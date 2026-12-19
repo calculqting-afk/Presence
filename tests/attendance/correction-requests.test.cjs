@@ -5,6 +5,82 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '../..');
 
+test('inline decline validates the reason and retains its character count without writes', async () => {
+  const f = await fixture();
+  const ui = new f.exports.CorrectionRequestsController({
+    root: {},
+    role: 'head_admin',
+    db: {},
+    user: { uid: 'admin' },
+  });
+  const count = {},
+    button = {};
+  const form = {
+    elements: { reason: { value: '' } },
+    querySelector: (key) => (key === '[data-decline-count]' ? count : button),
+  };
+  for (const [value, disabled] of [
+    ['', true],
+    ['    ', true],
+    ['Valid reason', false],
+    ['x'.repeat(1001), true],
+  ]) {
+    form.elements.reason.value = value;
+    ui.updateDeclineForm(form);
+    assert.equal(button.disabled, disabled);
+    assert.equal(count.textContent, `${value.length} / 1,000`);
+  }
+  ui.busy = true;
+  form.elements.reason.value = 'Valid reason';
+  ui.updateDeclineForm(form);
+  assert.equal(button.disabled, true);
+});
+
+test('inline decline opens and cancels without submitting or losing the draft', async () => {
+  const f = await fixture();
+  const ui = new f.exports.CorrectionRequestsController({
+    root: {},
+    role: 'head_admin',
+    db: {},
+    user: { uid: 'admin' },
+  });
+  let writes = 0,
+    focused = 0;
+  ui.service.decline = async () => {
+    writes++;
+  };
+  ui.requests = [{ id: 'request', status: 'pending' }];
+  ui.declineDrafts.set('request', 'Keep this draft');
+  const panel = {
+    hidden: true,
+    querySelector: () => ({
+      focus() {
+        focused++;
+      },
+    }),
+  };
+  const toggle = {
+    dataset: { toggleDecline: 'request' },
+    setAttribute(name, value) {
+      this.expanded = value;
+    },
+    closest: () => review,
+  };
+  const cancel = { dataset: { cancelDecline: 'request' }, closest: () => review };
+  const review = {
+    querySelector: (selector) => (selector === '.correction-decline-panel' ? panel : toggle),
+  };
+  await ui.click({ target: { closest: () => toggle } });
+  assert.equal(panel.hidden, false);
+  assert.equal(toggle.expanded, 'true');
+  assert.equal(focused, 1);
+  await ui.click({ target: { closest: () => cancel } });
+  assert.equal(panel.hidden, true);
+  assert.equal(toggle.expanded, 'false');
+  assert.equal(ui.declineDrafts.get('request'), 'Keep this draft');
+  assert.equal(writes, 0);
+});
+
 test('student request form waits for loaded requests before prefilling and preserves drafts across screens', async () => {
   const f = await fixture();
   const nodes = {

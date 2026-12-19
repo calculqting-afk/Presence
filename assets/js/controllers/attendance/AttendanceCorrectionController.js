@@ -1,3 +1,4 @@
+import { withButtonProgress } from '../ui/ButtonProgress.js';
 import {
   attendanceDay,
   attendanceMilliseconds,
@@ -536,65 +537,70 @@ export class AttendanceCorrectionController {
   }
 
   async submit() {
-    if (this.saving) return;
-    const button = document.querySelector('#saveAttendanceCorrection');
-    this.saving = true;
-    button.disabled = true;
-    button.textContent = this.review ? 'Saving correction…' : 'Loading attendance…';
-    this.form?.setAttribute('aria-busy', 'true');
-    document.querySelector('#correctionSubmitError').textContent = '';
-    try {
-      await this.beforeReview(this.record);
-      if (!this.review) {
-        const input = {
-          studentUid: document.querySelector('#correctionStudent').value,
-          eventId: document.querySelector('#correctionEvent').value,
-          checkIn: document.querySelector('#correctionCheckIn').value,
-          checkOut: document.querySelector('#correctionCheckOut').value,
-          arrival: document.querySelector('#correctionArrival').value,
-          reason: document.querySelector('#correctionReason').value,
-          requestId: this.requestId,
-        };
-        const event = this.getEvents().find((item) => item.id === input.eventId);
-        if (!event) throw Error('Choose an event.');
-        if (input.arrival === 'absent' && input.requestId)
-          throw Error('Decline the student request instead of approving it as absent.');
-        const values = correctionValues({ ...input, eventDate: event.date, event });
-        const snapshot = await getDocFromServer(
-          doc(this.db, 'attendance', `${input.studentUid}_${input.eventId}`)
-        );
-        this.showReview(snapshot.exists() ? snapshot.data() : null, input, values);
-      } else {
-        if (
-          this.review.arrival === 'absent' &&
-          !document.querySelector('#correctionAbsentConfirm').checked
-        )
-          throw Error('Confirm that this student should be marked Absent.');
-        if (
-          this.review.eventVersion !==
-          correctionVersion(this.getEvents().find((item) => item.id === this.review.eventId))
-        )
-          throw Error('The event schedule changed. Go back and review it again.');
-        const savedReview = this.review;
-        await this.save(savedReview);
-        this.onSaved(savedReview);
-        this.modal.hidden = true;
-        this.review = null;
-        this.trigger?.focus?.();
-        this.notify(
-          'Attendance corrected',
-          'The reason, administrator, save time and previous record were saved together.'
-        );
+    return withButtonProgress(
+      () => (this.document || globalThis.document)?.querySelector('#saveAttendanceCorrection'),
+      async () => {
+        if (this.saving) return;
+        const button = document.querySelector('#saveAttendanceCorrection');
+        this.saving = true;
+        button.disabled = true;
+        button.textContent = this.review ? 'Saving correction…' : 'Loading attendance…';
+        this.form?.setAttribute('aria-busy', 'true');
+        document.querySelector('#correctionSubmitError').textContent = '';
+        try {
+          await this.beforeReview(this.record);
+          if (!this.review) {
+            const input = {
+              studentUid: document.querySelector('#correctionStudent').value,
+              eventId: document.querySelector('#correctionEvent').value,
+              checkIn: document.querySelector('#correctionCheckIn').value,
+              checkOut: document.querySelector('#correctionCheckOut').value,
+              arrival: document.querySelector('#correctionArrival').value,
+              reason: document.querySelector('#correctionReason').value,
+              requestId: this.requestId,
+            };
+            const event = this.getEvents().find((item) => item.id === input.eventId);
+            if (!event) throw Error('Choose an event.');
+            if (input.arrival === 'absent' && input.requestId)
+              throw Error('Decline the student request instead of approving it as absent.');
+            const values = correctionValues({ ...input, eventDate: event.date, event });
+            const snapshot = await getDocFromServer(
+              doc(this.db, 'attendance', `${input.studentUid}_${input.eventId}`)
+            );
+            this.showReview(snapshot.exists() ? snapshot.data() : null, input, values);
+          } else {
+            if (
+              this.review.arrival === 'absent' &&
+              !document.querySelector('#correctionAbsentConfirm').checked
+            )
+              throw Error('Confirm that this student should be marked Absent.');
+            if (
+              this.review.eventVersion !==
+              correctionVersion(this.getEvents().find((item) => item.id === this.review.eventId))
+            )
+              throw Error('The event schedule changed. Go back and review it again.');
+            const savedReview = this.review;
+            await this.save(savedReview);
+            this.onSaved(savedReview);
+            this.modal.hidden = true;
+            this.review = null;
+            this.trigger?.focus?.();
+            this.notify(
+              'Attendance corrected',
+              'The reason, administrator, save time and previous record were saved together.'
+            );
+          }
+        } catch (error) {
+          document.querySelector('#correctionSubmitError').textContent = error.message;
+        } finally {
+          this.saving = false;
+          this.form?.removeAttribute('aria-busy');
+          button.textContent = this.review ? 'Save correction' : 'Review changes';
+          if (this.review) button.disabled = false;
+          else this.refreshValidation();
+        }
       }
-    } catch (error) {
-      document.querySelector('#correctionSubmitError').textContent = error.message;
-    } finally {
-      this.saving = false;
-      this.form?.removeAttribute('aria-busy');
-      button.textContent = this.review ? 'Save correction' : 'Review changes';
-      if (this.review) button.disabled = false;
-      else this.refreshValidation();
-    }
+    );
   }
 
   dispose() {

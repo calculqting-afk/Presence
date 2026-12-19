@@ -1,4 +1,9 @@
 {
+  "1.9.15": [
+    "Admin More warning badge loads pending corrections before visiting the requests page.",
+    "Cleaner inline decline requests and a dedicated admin Profile editor retain existing permissions.",
+    "Consistent loading spinners preserve existing attendance, accounts, calculations and updater behavior."
+  ],
   "1.9.14": [
     "Compact student welcome card keeps the original interactive mascot and View events action.",
     "Automatic welcome and occasional mascot effects on both dashboards pause in the background and respect reduced motion.",
